@@ -1,0 +1,92 @@
+.button-row,
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.form-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(260px, 2fr) auto;
+  align-items: end;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.form-row label {
+  display: grid;
+  gap: 7px;
+  font-size: .78rem;
+  font-weight: 700;
+}
+
+.row-actions {
+  margin-left: auto;
+  flex-direction: row !important;
+}
+
+.row-actions button,
+.danger-link {
+  border: 0;
+  background: transparent;
+  color: #155a96;
+  font-weight: 700;
+}
+
+.danger-link {
+  color: #b84b4b !important;
+}
+
+.consent-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 30px;
+  max-width: 850px;
+}
+
+.switch {
+  position: relative;
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 54px;
+  height: 30px;
+}
+
+.switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.switch span {
+  position: absolute;
+  inset: 0;
+  border-radius: 20px;
+  background: #bcc6d1;
+  transition: .2s;
+}
+
+.switch span::before {
+  content: "";
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  left: 4px;
+  top: 4px;
+  border-radius: 50%;
+  background: white;
+  transition: .2s;
+}
+
+.switch input:checked + span { background: #1b67a8; }
+.switch input:checked + span::before { transform: translateX(24px); }
+.risk-high { background: #fdebea; color: #a63f3f; }
+.risk-medium { background: #fff5da; color: #8a671c; }
+.risk-low { background: #e8f1fb; color: #155a96; }
+
+@media (max-width: 760px) {
+  .form-row { grid-template-columns: 1fr; }
+  .button-row { width: 100%; flex-wrap: wrap; }
+  .consent-card { align-items: flex-start; }
+}

@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b2a4a">
+  <meta name="description" content="IALP university academic portal for courses, learning materials, coursework, student support, and AI service integration.">
+  <title>IALP Academic Portal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/platform.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <main id="loginView" class="login-shell">
+    <section class="login-story">
+      <div class="brand brand-light"><span class="brand-mark">IA</span><span class="brand-copy">IALP<small>Academic Portal</small></span></div>
+      <div class="story-copy">
+        <p class="eyebrow">INTELLIGENT ADAPTIVE LEARNING</p>
+        <h1>Every learner gets a path that moves with them.</h1>
+        <p>Course knowledge, assessment, intervention, and nine AI services - brought into one focused academic workspace.</p>
+      </div>
+      <div class="signal-card">
+        <span class="pulse"></span>
+        <div><strong>System ready</strong><small>All core services available</small></div>
+        <span class="signal-value">99.9%</span>
+      </div>
+    </section>
+    <section class="login-panel">
+      <form id="loginForm" class="login-form">
+        <div class="mobile-brand brand"><span class="brand-mark">IA</span><span>IALP</span></div>
+        <p class="eyebrow accent">UNIVERSITY ACADEMIC PORTAL</p>
+        <h2>Welcome back</h2>
+        <p class="muted">Sign in to open your role-specific dashboard.</p>
+        <label>Email address<input id="email" type="email" value="admin@ialp.local" autocomplete="username" required></label>
+        <label>Password<input id="password" type="password" value="Admin123!" autocomplete="current-password" minlength="8" required></label>
+        <button class="primary wide" type="submit">Enter workspace <span aria-hidden="true">→</span></button>
+        <div class="demo-logins">
+          <span>Demo access</span>
+          <button type="button" data-demo="admin">Admin</button>
+          <button type="button" data-demo="teacher">Teacher</button>
+          <button type="button" data-demo="student">Student</button>
+        </div>
+        <p id="loginError" class="form-error" aria-live="assertive"></p>
+      </form>
+    </section>
+  </main>
+
+  <div id="appView" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">IA</span><span class="brand-copy">IALP<small>Academic Portal</small></span></div>
+      <nav id="mainNav" aria-label="Main navigation">
+        <button class="nav-item active" data-page="overview"><span>◫</span>Overview</button>
+        <button class="nav-item" data-page="courses"><span>□</span>Courses</button>
+        <button class="nav-item" data-page="coursework"><span>✓</span>Coursework</button>
+        <button class="nav-item" data-page="materials"><span>▤</span>Lecture materials</button>
+        <button class="nav-item" data-page="tools"><span>✦</span>AI learning tools</button>
+        <button class="nav-item manager-only" data-page="people"><span>◎</span>People</button>
+        <button class="nav-item analytics-only" data-page="analytics"><span>◒</span>Analytics</button>
+        <button class="nav-item admin-only" data-page="audit"><span>≡</span>Audit log</button>
+        <button class="nav-item student-only" data-page="privacy"><span>◇</span>Privacy</button>
+      </nav>
+      <div class="sidebar-foot">
+        <a href="/api/docs" target="_blank">API reference ↗</a>
+        <button id="logoutBtn" class="nav-item"><span>↪</span>Sign out</button>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <button id="menuBtn" class="icon-button menu-button" aria-label="Open menu">☰</button>
+        <div><p id="pageKicker" class="eyebrow accent">ACADEMIC WORKSPACE</p><h2 id="pageTitle">Overview</h2></div>
+        <div class="user-chip"><span id="userInitials" class="avatar"></span><div><strong id="userName"></strong><small id="userRole"></small></div></div>
+      </header>
+
+      <main class="content">
+        <section id="overviewPage" class="page active">
+          <div class="hero-card">
+            <div><p class="eyebrow">TODAY'S FOCUS</p><h3 id="welcomeHeading">Welcome to your learning command center.</h3><p id="welcomeCopy">Your live academic signals and tools are ready.</p></div>
+            <button class="secondary" data-go="coursework">View coursework <span>→</span></button>
+          </div>
+          <div id="metricGrid" class="metric-grid"></div>
+          <div class="portal-grid">
+            <article class="panel deadline-panel"><div class="panel-head"><div><p class="eyebrow accent">ACADEMIC CALENDAR</p><h3>Upcoming deadlines</h3></div><button class="text-button" data-go="coursework">View all →</button></div><div id="upcomingActivities" class="deadline-list"></div></article>
+            <article class="panel"><div class="panel-head"><div><p class="eyebrow accent">AI ACTIVITY</p><h3>Recent tool runs</h3></div><span class="live-pill"><i></i>Live</span></div><div id="recentJobs" class="activity-list"></div></article>
+            <article class="panel admin-only"><div class="panel-head"><div><p class="eyebrow accent">SYSTEM</p><h3>Service health</h3></div></div><div class="health-list"><div><span>API gateway</span><strong><i></i>Healthy</strong></div><div><span>Database</span><strong><i></i>Connected</strong></div><div><span>AI gateway</span><strong><i></i>Ready</strong></div></div></article>
+          </div>
+        </section>
+
+        <section id="toolsPage" class="page">
+          <div class="section-intro"><div><p class="eyebrow accent">NINE SPECIALIZED MODULES</p><h3>Your AI workspace</h3><p>Each tool is isolated behind one stable service contract.</p></div></div>
+          <div id="toolGrid" class="tool-grid"></div>
+        </section>
+
+        <section id="coursesPage" class="page">
+          <div class="section-intro"><div><p class="eyebrow accent">MY ACADEMICS</p><h3>Courses</h3><p>Open the courses you teach or are enrolled in.</p></div><div class="button-row manager-only"><button id="manageEnrollmentBtn" class="secondary">Manage students</button><button id="addCourseBtn" class="primary">+ New course</button></div></div>
+          <div id="courseGrid" class="course-grid"></div>
+        </section>
+
+        <section id="courseworkPage" class="page">
+          <div class="section-intro"><div><p class="eyebrow accent">ACADEMIC CALENDAR</p><h3>Coursework and deadlines</h3><p>Assignments, quizzes, and projects for your courses.</p></div><button id="addActivityBtn" class="primary manager-only">+ Add coursework</button></div>
+          <div class="panel coursework-filter"><label>Course<select id="courseworkCourse"><option value="">All courses</option></select></label><div id="courseworkSummary" class="coursework-summary"></div></div>
+          <div id="courseworkList" class="coursework-list"></div>
+        </section>
+
+        <section id="peoplePage" class="page">
+          <div class="section-intro"><div><p class="eyebrow accent">ROLE-BASED CONTROL</p><h3>People</h3><p>Admins manage every account. Teachers manage their students.</p></div><div class="button-row"><button id="assignAdvisorBtn" class="secondary admin-only">Assign advisor</button><button id="addUserBtn" class="primary">+ Add person</button></div></div>
+          <div class="table-wrap"><table><thead><tr><th>Person</th><th>Role</th><th>Status</th><th>Access</th></tr></thead><tbody id="peopleTable"></tbody></table></div>
+        </section>
+
+        <section id="materialsPage" class="page">
+          <div class="section-intro"><div><p class="eyebrow accent">COURSE LIBRARY</p><h3>Lecture materials</h3><p>Students can open and download files shared by their lecturer. Teachers and admins can upload or archive them.</p></div></div>
+          <div class="panel form-row"><label>Course<select id="materialCourse"></select></label><label class="manager-only">Upload PDF, PPTX, DOCX, or TXT<input id="materialFile" type="file" accept=".pdf,.pptx,.docx,.txt"></label><button id="uploadMaterialBtn" class="primary manager-only">Upload</button></div>
+          <div class="panel form-row"><label>Search inside lecture content<input id="knowledgeQuery" minlength="2" maxlength="200" placeholder="e.g. neural networks"></label><button id="searchKnowledgeBtn" class="secondary">Search library</button></div>
+          <div id="knowledgeResults" class="panel activity-list hidden" aria-live="polite"></div>
+          <div id="materialList" class="panel activity-list"></div>
+        </section>
+
+        <section id="analyticsPage" class="page">
+          <div class="section-intro"><div><p class="eyebrow accent">STUDENT SUPPORT</p><h3>Student analytics</h3><p>The student-model fields are ready for the future prediction modules.</p></div></div>
+          <div id="analyticsSummary" class="metric-grid"></div>
+          <div class="table-wrap"><table><thead><tr><th>Student</th><th>Risk</th><th>Engagement</th><th>Knowledge state</th></tr></thead><tbody id="analyticsTable"></tbody></table></div>
+        </section>
+
+        <section id="auditPage" class="page">
+          <div class="section-intro"><div><p class="eyebrow accent">GOVERNANCE</p><h3>Audit log</h3><p>Security-relevant activity across accounts, courses, content, and sessions.</p></div></div>
+          <div class="table-wrap"><table><thead><tr><th>Time</th><th>Action</th><th>Actor</th><th>Target</th></tr></thead><tbody id="auditTable"></tbody></table></div>
+        </section>
+
+        <section id="privacyPage" class="page">
+          <div class="section-intro"><div><p class="eyebrow accent">YOUR DATA</p><h3>Privacy and consent</h3><p>Engagement processing is optional and can be disabled at any time.</p></div></div>
+          <article class="panel consent-card"><div><h3>Engagement detection consent</h3><p class="muted">No webcam-based engagement feature may run unless you explicitly enable it. Disabling it does not affect course access.</p></div><label class="switch"><input id="consentToggle" type="checkbox"><span></span></label></article>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <dialog id="toolDialog" class="modal">
+    <form method="dialog" class="modal-card" id="toolForm">
+      <button class="modal-close" type="button" data-close-dialog aria-label="Close">×</button>
+      <span id="toolDialogIcon" class="tool-icon"></span>
+      <p class="eyebrow accent">AI MODULE</p><h3 id="toolDialogTitle"></h3><p id="toolDialogDescription" class="muted"></p>
+      <label>Course context<select id="toolCourse" required></select></label>
+      <label>Topic, question, or text<textarea id="toolInput" rows="5" placeholder="Enter the course context for this tool..."></textarea></label>
+      <label class="attachment-picker">Supporting documents
+        <input id="toolFiles" type="file" multiple accept=".pdf,.pptx,.docx">
+        <span>Attach up to 5 PDF, PPTX, or DOCX files. Text is extracted securely and sent with your request.</span>
+      </label>
+      <div id="toolAttachmentList" class="attachment-list" aria-live="polite"></div>
+      <button id="runToolBtn" class="primary wide" type="submit">Run module <span>✦</span></button>
+      <pre id="toolResult" class="result-box hidden"></pre>
+    </form>
+  </dialog>
+
+  <dialog id="userDialog" class="modal">
+    <form method="dialog" class="modal-card" id="userForm">
+      <button class="modal-close" type="button" data-close-dialog aria-label="Close">×</button><p class="eyebrow accent">ACCOUNT</p><h3>Add a person</h3>
+      <label>Full name<input id="newName" required minlength="2"></label><label>Email<input id="newEmail" type="email" required></label><label>Temporary password<input id="newPassword" type="password" required minlength="8" value="Welcome123!"></label><label>Role<select id="newRole"><option value="student">Student</option><option value="teacher">Teacher</option><option value="advisor">Academic advisor</option><option value="admin">Admin</option></select></label>
+      <button class="primary wide" type="submit">Create account</button>
+    </form>
+  </dialog>
+
+  <dialog id="courseDialog" class="modal">
+    <form method="dialog" class="modal-card" id="courseForm">
+      <button class="modal-close" type="button" data-close-dialog aria-label="Close">×</button><p class="eyebrow accent">COURSE</p><h3>Create a course</h3>
+      <label>Course code<input id="courseCode" required pattern="[A-Za-z0-9_-]+" placeholder="CSE-401"></label><label>Title<input id="courseTitle" required></label><label>Description<textarea id="courseDescription" rows="4"></textarea></label>
+      <button class="primary wide" type="submit">Create course</button>
+    </form>
+  </dialog>
+
+  <dialog id="enrollmentDialog" class="modal">
+    <form method="dialog" class="modal-card" id="enrollmentForm">
+      <button class="modal-close" type="button" data-close-dialog aria-label="Close">×</button><p class="eyebrow accent">ENROLLMENT</p><h3>Manage course students</h3>
+      <label>Course<select id="enrollmentCourse"></select></label><label>Student<select id="enrollmentStudent"></select></label>
+      <button class="primary wide" type="submit">Enroll student <span>+</span></button>
+      <div id="enrollmentList" class="activity-list"></div>
+    </form>
+  </dialog>
+
+  <dialog id="activityDialog" class="modal">
+    <form method="dialog" class="modal-card" id="activityForm">
+      <button class="modal-close" type="button" data-close-dialog aria-label="Close">×</button>
+      <p class="eyebrow accent">COURSEWORK</p><h3>Add an academic deadline</h3><p class="muted">Schedule an assignment, quiz, or project. The future AI modules can generate or grade its content later.</p>
+      <label>Course<select id="activityCourse" required></select></label>
+      <div class="field-grid"><label>Type<select id="activityKind"><option value="assignment">Assignment</option><option value="quiz">Quiz</option><option value="project">Project</option></select></label><label>Maximum points<input id="activityPoints" type="number" min="0" max="10000" step="0.5" placeholder="Optional"></label></div>
+      <label>Title<input id="activityTitle" required minlength="2" maxlength="180" placeholder="e.g. Week 3 problem set"></label>
+      <label>Instructions<textarea id="activityDescription" rows="4" maxlength="5000" placeholder="What should students complete?"></textarea></label>
+      <label>Due date and time<input id="activityDueAt" type="datetime-local" required></label>
+      <label class="check-row"><input id="activityPublished" type="checkbox" checked><span>Publish immediately to enrolled students</span></label>
+      <button class="primary wide" type="submit">Publish coursework <span>→</span></button>
+    </form>
+  </dialog>
+
+  <dialog id="advisorDialog" class="modal">
+    <form method="dialog" class="modal-card" id="advisorForm">
+      <button class="modal-close" type="button" data-close-dialog aria-label="Close">&times;</button>
+      <p class="eyebrow accent">STUDENT SUPPORT</p><h3>Assign an academic advisor</h3>
+      <label>Advisor<select id="advisorSelect" required></select></label>
+      <label>Student<select id="advisorStudentSelect" required></select></label>
+      <button class="primary wide" type="submit">Save assignment</button>
+    </form>
+  </dialog>
+
+</body>
+</html>
