@@ -1,0 +1,8 @@
+FROM python:3.13-slim
+WORKDIR /app
+COPY requirements-knowledge.txt .
+RUN pip install --no-cache-dir -r requirements-knowledge.txt
+COPY ai_services ./ai_services
+ENV PYTHONPATH=/app
+EXPOSE 8000
+CMD ["uvicorn", "ai_services.knowledge_service:app", "--host", "0.0.0.0", "--port", "8000"]

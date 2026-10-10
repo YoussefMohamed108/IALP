@@ -1,0 +1,8 @@
+FROM python:3.13-slim
+WORKDIR /app
+COPY requirements-engagement.txt .
+RUN pip install --no-cache-dir -r requirements-engagement.txt
+COPY ai_services ./ai_services
+ENV PYTHONPATH=/app IALP_ENGAGEMENT_DEVICE=cpu
+USER 65532:65532
+EXPOSE 8000

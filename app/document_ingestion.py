@@ -1,17 +1,26 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 import re
+import threading
 import uuid
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import pymupdf
 from docx import Document
 from fastapi import HTTPException, UploadFile, status
 from pptx import Presentation
+from starlette.concurrency import run_in_threadpool
 
 from .config import settings
+from .cloud_storage import persist_upload, discard_upload
+from .vision_gateway import VISION_PROMPT_VERSION, VisualEvidence, VisionResult, analyze_document_images
+
+EXTRACTION_VERSION = "native-vision-v2"
+_extraction_locks = tuple(threading.Lock() for _ in range(64))
 
 
 SUPPORTED_DOCUMENTS = {
@@ -32,6 +41,8 @@ class IngestedDocument:
     text: str
     section_count: int
     image_count: int
+    visual_status: str = "not_needed"
+    visual_detail: str = ""
 
     def model_context(self) -> dict:
         return {
@@ -41,17 +52,69 @@ class IngestedDocument:
             "section_count": self.section_count,
             "image_count": self.image_count,
             "checksum_sha256": self.checksum_sha256,
+            "visual_status": self.visual_status,
+            "visual_detail": self.visual_detail,
         }
 
 
-def _safe_name(filename: str | None) -> str:
+@dataclass(frozen=True)
+class StoredUpload:
+    original_name: str
+    extension: str
+    storage_key: str
+    target: Path
+    size_bytes: int
+    checksum_sha256: str
+
+
+def safe_filename(filename: str | None) -> str:
     name = Path(filename or "attachment").name
     name = "".join(character for character in name if character.isprintable() and character not in "\r\n")
     return name[:255] or "attachment"
 
 
+async def store_upload(
+    file: UploadFile,
+    *,
+    allowed_extensions: set[str] | dict[str, str],
+    subdirectory: str = "",
+    unsupported_detail: str,
+) -> StoredUpload:
+    """Stream an upload once, enforcing size and safe-name constraints centrally."""
+    original_name = safe_filename(file.filename)
+    extension = Path(original_name).suffix.lower()
+    if extension not in allowed_extensions:
+        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, unsupported_detail)
+    filename = f"{uuid.uuid4().hex}{extension}"
+    storage_key = (Path(subdirectory) / filename).as_posix() if subdirectory else filename
+    target = settings.storage_dir / storage_key
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = target.with_suffix(target.suffix + ".part")
+    digest = hashlib.sha256()
+    size = 0
+    try:
+        with temporary.open("xb") as output:
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+                if size > settings.max_upload_mb * 1024 * 1024:
+                    raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, f"Maximum upload size is {settings.max_upload_mb} MB")
+                digest.update(chunk)
+                output.write(chunk)
+        temporary.replace(target)
+        # Pending queue files are deliberately transient. Committed lecture and
+        # chat files are saved remotely before the database records their keys.
+        if subdirectory != "web_pending":
+            await run_in_threadpool(persist_upload, storage_key, target, SUPPORTED_DOCUMENTS.get(extension, "application/octet-stream"))
+        return StoredUpload(original_name, extension, storage_key, target, size, digest.hexdigest())
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        target.unlink(missing_ok=True)
+        raise
+
+
 def _clean_text(parts: list[str]) -> str:
     text = "\n\n".join(part.strip() for part in parts if part and part.strip())
+    text = text.replace("\ufffd", "")
     text = re.sub(r"[ \t]+", " ", text)
     text = re.sub(r"\n{3,}", "\n\n", text).strip()
     return text[: settings.max_extracted_characters]
@@ -111,7 +174,7 @@ def _extract_pptx(path: Path) -> tuple[str, int, int]:
                     image_count += 1
             if slide.has_notes_slide:
                 notes = slide.notes_slide.notes_text_frame.text.strip()
-                if notes:
+                if notes and not re.search(r"lecture slides prepared for|text book|ref book", notes, re.I):
                     slide_parts.append(f"Speaker notes: {notes}")
             if slide_parts:
                 parts.append(f"[Slide {slide_number}]\n" + "\n".join(slide_parts))
@@ -167,46 +230,95 @@ def chunk_text(text: str, max_characters: int = 1400, overlap: int = 160) -> lis
     return chunks
 
 
+def classify_chunk(text: str) -> tuple[str, str]:
+    """Create conservative topic/Bloom metadata until an LLM tagger is configured."""
+    lines = [line.strip() for line in text.splitlines() if line.strip() and not line.startswith("[Page ") and not line.startswith("[Slide ")]
+    first = re.sub(r"\s+", " ", lines[0] if lines else "Course concept")
+    topic = first.split(".", 1)[0].split(":", 1)[0][:160].strip() or "Course concept"
+    lowered = text.casefold()
+    if any(token in lowered for token in ("apply", "calculate", "solve", "implement", "example", "scenario")):
+        bloom = "apply"
+    elif any(token in lowered for token in ("explain", "compare", "relationship", "why", "interpret")):
+        bloom = "understand"
+    else:
+        bloom = "remember"
+    return topic, bloom
+
+
 def extract_document(path: Path, extension: str) -> tuple[str, int, int]:
     extractors = {".pdf": _extract_pdf, ".pptx": _extract_pptx, ".docx": _extract_docx, ".txt": _extract_txt}
     return extractors[extension](path)
 
 
-async def ingest_upload(file: UploadFile) -> IngestedDocument:
-    original_name = _safe_name(file.filename)
-    extension = Path(original_name).suffix.lower()
-    if extension not in SUPPORTED_DOCUMENTS:
-        raise HTTPException(status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, "AI attachments support PDF, PPTX, and DOCX files")
+def extract_document_with_vision(path: Path, extension: str) -> tuple[str, int, int, VisionResult]:
+    """Reuse versioned, private extraction by content (not upload filename).
 
-    attachment_dir = settings.storage_dir / "ai_attachments"
-    attachment_dir.mkdir(parents=True, exist_ok=True)
-    storage_key = f"ai_attachments/{uuid.uuid4().hex}{extension}"
-    target = settings.storage_dir / storage_key
-    temporary = target.with_suffix(target.suffix + ".part")
+    Changes to file bytes, model, vision prompt/limits or extractor invalidate
+    the cache. Failed/unavailable/timed-out enrichment is deliberately retried.
+    """
     digest = hashlib.sha256()
-    size = 0
-    try:
-        with temporary.open("xb") as output:
-            while chunk := await file.read(1024 * 1024):
-                size += len(chunk)
-                if size > settings.max_upload_mb * 1024 * 1024:
-                    raise HTTPException(status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, f"Maximum attachment size is {settings.max_upload_mb} MB")
-                digest.update(chunk)
-                output.write(chunk)
-        temporary.replace(target)
+    with path.open("rb") as input_file:
+        for block in iter(lambda: input_file.read(1024 * 1024), b""):
+            digest.update(block)
+    signature = {"version": EXTRACTION_VERSION, "extension": extension,
+                 "vision_prompt": VISION_PROMPT_VERSION, "text_limit": settings.max_extracted_characters,
+                 **{name: os.getenv(name, default) for name, default in (
+                     ("IALP_VISION_MODEL", "qwen3-vl:4b"), ("IALP_VISION_PROVIDER", "ollama"),
+                     ("IALP_VISION_MAX_IMAGES", "24"), ("IALP_OLLAMA_URL", "http://127.0.0.1:11434"),
+                     ("IALP_VISION_DOCUMENT_TIMEOUT_SECONDS", "180"))}}
+    from .cloud_ai import gemini_configuration
+    cloud = gemini_configuration()
+    if cloud.enabled:
+        signature.update(gemini_vision_model=cloud.vision_model, cloud_provider="gemini")
+    digest.update(json.dumps(signature, sort_keys=True).encode())
+    key = digest.hexdigest()
+    cache = settings.storage_dir / "extraction_cache" / f"{key}.json"
+    with _extraction_locks[int(key[:4], 16) % len(_extraction_locks)]:
         try:
-            text, section_count, image_count = extract_document(target, extension)
+            saved = json.loads(cache.read_text(encoding="utf-8"))
+            visual_data = saved["visual"]
+            visual = VisionResult(**{**visual_data, "evidence": tuple(VisualEvidence(**item) for item in visual_data["evidence"])})
+            return saved["text"], saved["sections"], saved["images"], visual
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        text, sections, images = extract_document(path, extension)
+        visual = analyze_document_images(path, extension)
+        if visual.evidence:
+            text = _clean_text([text, visual.as_text()])
+        completed_selection = (visual.status == "partial" and not visual.failure_count
+                               and visual.attempted_count >= min(int(signature["IALP_VISION_MAX_IMAGES"]), visual.candidate_count))
+        if visual.status in {"complete", "not_needed"} or completed_selection:
+            try:
+                cache.parent.mkdir(parents=True, exist_ok=True)
+                temporary = cache.with_suffix(f".{uuid.uuid4().hex}.tmp")
+                temporary.write_text(json.dumps({"text": text, "sections": sections, "images": images, "visual": asdict(visual)}), encoding="utf-8")
+                temporary.replace(cache)
+            except OSError:
+                # A cache write failure must not discard a valid extraction.
+                pass
+        return text, sections, images, visual
+
+
+async def ingest_upload(file: UploadFile) -> IngestedDocument:
+    stored = await store_upload(
+        file,
+        allowed_extensions=SUPPORTED_DOCUMENTS,
+        subdirectory="ai_attachments",
+        unsupported_detail="AI attachments support PDF, PPTX, and DOCX files",
+    )
+    try:
+        try:
+            text, section_count, image_count, visual = await run_in_threadpool(extract_document_with_vision, stored.target, stored.extension)
         except ValueError as error:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{original_name} could not be read as a valid {extension[1:].upper()} file") from error
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{stored.original_name} could not be read as a valid {stored.extension[1:].upper()} file") from error
         if not text:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{original_name} contains no extractable text; scanned files require Tesseract OCR")
-        return IngestedDocument(original_name, storage_key, SUPPORTED_DOCUMENTS[extension], size, digest.hexdigest(), text, section_count, image_count)
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{stored.original_name} contains no extractable text; scanned files require Tesseract OCR")
+        return IngestedDocument(stored.original_name, stored.storage_key, SUPPORTED_DOCUMENTS[stored.extension], stored.size_bytes, stored.checksum_sha256, text, section_count, image_count, visual.status, visual.detail)
     except Exception:
-        temporary.unlink(missing_ok=True)
-        target.unlink(missing_ok=True)
+        await run_in_threadpool(discard_upload, stored.storage_key)
         raise
 
 
 def remove_ingested_files(documents: list[IngestedDocument]) -> None:
     for document in documents:
-        (settings.storage_dir / document.storage_key).unlink(missing_ok=True)
+        discard_upload(document.storage_key)

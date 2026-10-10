@@ -3,13 +3,119 @@ services:
     build: .
     environment:
       IALP_DATABASE_URL: postgresql+psycopg://ialp:ialp@postgres:5432/ialp
-      IALP_MODEL_MODE: mock
+      IALP_MODEL_MODE: service
+      QUIZ_SERVICE_URL: http://quiz-service:8000
+      GRADING_SERVICE_URL: http://grading-service:8000
+      SUMMARY_SERVICE_URL: http://summary-service:8000
+      DROPOUT_SERVICE_URL: http://dropout-service:8000
+      PLAGIARISM_SERVICE_URL: http://originality-service:8000
+      PATH_SERVICE_URL: http://path-service:8000
+      CHATBOT_SERVICE_URL: http://tutor-service:8000
+      DIFFICULTY_SERVICE_URL: http://difficulty-service:8000
+      ENGAGEMENT_SERVICE_URL: http://engagement-service:8000
+      KNOWLEDGE_SERVICE_URL: http://knowledge-service:8000
+      IALP_REDIS_URL: redis://redis:6379/0
     ports: ["8000:8000"]
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_started
+  quiz-service:
+    build:
+      context: .
+      dockerfile: ai_services/Dockerfile
+    command: uvicorn ai_services.quiz_generator:app --host 0.0.0.0 --port 8000
+    ports: ["8011:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+  grading-service:
+    build:
+      context: .
+      dockerfile: ai_services/Dockerfile
+    command: uvicorn ai_services.automated_grader:app --host 0.0.0.0 --port 8000
+    ports: ["8012:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+  summary-service:
+    build:
+      context: .
+      dockerfile: ai_services/Dockerfile
+    command: uvicorn ai_services.slide_summarizer:app --host 0.0.0.0 --port 8000
+    ports: ["8013:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+  dropout-service:
+    build:
+      context: .
+      dockerfile: ai_services/Dockerfile.dropout
+    command: uvicorn ai_services.dropout_predictor:app --host 0.0.0.0 --port 8000
+    volumes: ["./data/models/dropout:/app/data/models/dropout:ro"]
+    ports: ["8014:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+  originality-service:
+    build:
+      context: .
+      dockerfile: ai_services/Dockerfile.originality
+    command: uvicorn ai_services.originality_checker:app --host 0.0.0.0 --port 8000
+    volumes: ["./data/models/originality:/app/data/models/originality:ro"]
+    ports: ["8015:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+  path-service:
+    build: {context: ., dockerfile: ai_services/Dockerfile.lightweight}
+    command: uvicorn ai_services.path_recommender:app --host 0.0.0.0 --port 8000
+    ports: ["8016:8000"]
+    healthcheck: &ai-health
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+  difficulty-service:
+    build: {context: ., dockerfile: ai_services/Dockerfile.lightweight}
+    command: uvicorn ai_services.adaptive_difficulty:app --host 0.0.0.0 --port 8000
+    ports: ["8017:8000"]
+    healthcheck: *ai-health
+  engagement-service:
+    build: {context: ., dockerfile: ai_services/Dockerfile.engagement}
+    command: uvicorn ai_services.engagement_detector:app --host 0.0.0.0 --port 8000
+    volumes: ["./data/models/engagement:/app/data/models/engagement:ro"]
+    ports: ["8018:8000"]
+    healthcheck: *ai-health
+  knowledge-service:
+    build: {context: ., dockerfile: ai_services/Dockerfile.knowledge}
+    command: uvicorn ai_services.knowledge_service:app --host 0.0.0.0 --port 8000
+    volumes:
+      - ./data/models/originality/all-MiniLM-L6-v2:/app/data/models/originality/all-MiniLM-L6-v2:ro
+      - ialp_vectors:/app/data/vector_store
+    ports: ["8019:8000"]
+    healthcheck: *ai-health
+  tutor-service:
+    build: {context: ., dockerfile: ai_services/Dockerfile.tutor}
+    command: uvicorn ai_services.tutoring_chatbot:app --host 0.0.0.0 --port 8000
+    environment:
+      IALP_AI_BACKEND: baseline
+      IALP_TUTOR_DEVICE: cpu
+    volumes:
+      - ./data/models/originality/all-MiniLM-L6-v2:/app/data/models/originality/all-MiniLM-L6-v2:ro
+    ports: ["8020:8000"]
+    healthcheck: *ai-health
   postgres:
     image: postgres:17-alpine
     environment:
@@ -29,4 +135,4 @@ services:
 volumes:
   ialp_postgres:
   ialp_redis:
-
+  ialp_vectors:

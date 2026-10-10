@@ -39,7 +39,7 @@ The API stores model requests, results, latency, requester, course scope, and st
 
 ## Database ownership and access
 
-- `users`: admins, teachers, students, and academic advisors in one identity table with a strict role enum.
+- `users`: admins, lecturers, students, and academic advisors in one identity table with a strict role enum. `username` is an optional unique local sign-in identifier; it does not federate with MSA authentication.
 - `sessions`: hashed opaque login sessions; raw tokens are never stored.
 - `courses`: each course belongs to one teacher.
 - `enrollments`: many-to-many membership between courses and students.
@@ -48,6 +48,14 @@ The API stores model requests, results, latency, requester, course scope, and st
 - `content_chunks`: bounded extracted text linked to its document and course for retrieval.
 - `advisor_assignments`: explicit advisor-to-student scope for sensitive intervention data.
 - `academic_activities`: course-scoped assignments, quizzes, and projects with deadlines, points, publication, and soft archival.
+
+## Phase 1 local model runtime
+
+`ai_services.phase1_server` mounts the summarizer, quiz generator, and automated grader under one FastAPI process. The three routes share one lazy Qwen3-4B CUDA backend, avoiding duplicate VRAM allocations while preserving the original independent service applications and stable `v1` response contracts. The main gateway still owns authentication, course authorization, attachments, persistence, and degraded fallback; the model process receives bounded extracted text only.
+
+## Originality review runtime
+
+`ai_services.originality_checker` runs independently on port 8015. It combines lexical passage matching, a compact semantic embedding model, and a separately evaluated AI-text stylometry classifier. The gateway adds visible course materials as scoped comparison sources, validates the structured response, stores only a hash/length for pasted submissions, and fails closed if the service is unavailable. The output contains evidence for teacher review and cannot make an academic-integrity decision.
 - `ai_jobs`: unified audit and result envelope for all nine AI modules.
 - `ai_job_attachments`: immutable file references, hashes, extraction metrics, and owning AI job.
 - `audit_logs`: security-relevant account, course, and authentication actions.
@@ -55,6 +63,7 @@ The API stores model requests, results, latency, requester, course scope, and st
 Existing desktop databases are upgraded additively on startup for new material-storage metadata. PostgreSQL deployments should use formal Alembic migrations before the pilot.
 
 Production PostgreSQL should add row-level-security policies matching the same rules enforced by the API. Admins have institution scope; teachers have their course and enrolled-student scope; students have self and enrolled-course scope; advisors have read-only scope derived from explicit student assignments.
+Only site admins create accounts and units. Lecturers find existing students by exact email for enrolment, avoiding an unrestricted institution-wide student directory. The new UI groups resources and activities under each unit, following MSA's public Moodle guides without asserting private-theme parity.
 
 
 ## Privacy and grading controls

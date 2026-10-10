@@ -1,0 +1,20 @@
+import os
+
+from .models import LLMPreference, Role
+
+LLM_TOOLS = frozenset({"quiz-generator", "automated-grader", "slide-summarizer", "tutoring-chatbot"})
+
+
+def get_llm_preference(user, db) -> dict:
+    from .cloud_ai import gemini_configuration, can_manage_gemini
+    configuration = gemini_configuration(db)
+    owner = getattr(user, "role", None) == Role.ADMIN and can_manage_gemini(user)
+    if configuration.enabled:
+        return {"provider": "gemini", "model": configuration.text_model, "locked": not owner, "managed": True}
+    record = db.get(LLMPreference, user.id) if db is not None else None
+    if owner and record:
+        return {"provider": record.provider, "model": record.model, "locked": False}
+    local_model = os.getenv("IALP_LOCAL_TEXT_MODEL", "").strip()
+    if local_model:
+        return {"provider": "ollama", "model": local_model, "locked": not owner}
+    return {"provider": record.provider, "model": record.model} if record else {"provider": "qwen", "model": ""}

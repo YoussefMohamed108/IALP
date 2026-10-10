@@ -1,0 +1,6 @@
+FROM python:3.13-slim
+WORKDIR /app
+COPY requirements-originality.txt .
+RUN pip install --no-cache-dir -r requirements-originality.txt
+COPY ai_services ./ai_services
+ENV PYTHONPATH=/app

@@ -13,7 +13,10 @@ class HttpMetrics:
         self._lock = Lock()
 
     def observe(self, method: str, path: str, status_code: int, duration: float) -> None:
-        route = path if path.startswith("/api/") or path == "/metrics" else "/frontend"
+        if status_code == 404 and path.startswith("/api/"):
+            route = "/api/{unknown}"
+        else:
+            route = path if path.startswith("/api/") or path == "/metrics" else "/frontend"
         route = re.sub(r"/[0-9]+(?=/|$)", "/{id}", route)
         route = re.sub(r"/[0-9a-fA-F-]{16,}(?=/|$)", "/{id}", route)
         with self._lock:

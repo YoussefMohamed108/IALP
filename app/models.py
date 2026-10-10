@@ -31,6 +31,7 @@ class User(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    username: Mapped[str | None] = mapped_column(String(80), unique=True, index=True, nullable=True)
     full_name: Mapped[str] = mapped_column(String(160))
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[Role] = mapped_column(Enum(Role), index=True)
@@ -39,6 +40,72 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     created_by: Mapped["User | None"] = relationship(remote_side=[id])
+
+
+class LLMPreference(Base):
+    __tablename__ = "llm_preferences"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(20), default="qwen")
+    model: Mapped[str] = mapped_column(String(200), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class CloudAISettings(Base):
+    """One server-wide provider configuration; never serialize its ciphertext."""
+    __tablename__ = "cloud_ai_settings"
+
+    id: Mapped[int] = mapped_column(primary_key=True, default=1)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    text_model: Mapped[str] = mapped_column(String(100), default="gemini-3.5-flash")
+    vision_model: Mapped[str] = mapped_column(String(100), default="gemini-3.5-flash")
+    api_key_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class AssistantPreference(Base):
+    __tablename__ = "assistant_preferences"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    response_style: Mapped[str] = mapped_column(String(24), default="balanced")
+    learning_preference: Mapped[str] = mapped_column(String(300), default="")
+    memory_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    memory_notes: Mapped[str] = mapped_column(String(300), default="")
+    language: Mapped[str] = mapped_column(String(24), default="English")
+    explanation_level: Mapped[str] = mapped_column(String(24), default="intermediate")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class AssistantConversation(Base):
+    __tablename__ = "assistant_conversations"
+    __table_args__ = (Index("ix_assistant_conversations_owner_course_updated", "user_id", "course_id", "updated_at"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"))
+    title: Mapped[str] = mapped_column(String(100), default="New chat")
+    context_job_id: Mapped[int | None] = mapped_column(ForeignKey("ai_jobs.id", ondelete="SET NULL"), nullable=True)
+    context_document_ids: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    context_attachment_ids: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AssistantMessage(Base):
+    __tablename__ = "assistant_messages"
+    __table_args__ = (Index("ix_assistant_messages_user_course_created", "user_id", "course_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    conversation_id: Mapped[str | None] = mapped_column(ForeignKey("assistant_conversations.id", ondelete="CASCADE"), nullable=True, index=True)
+    role: Mapped[str] = mapped_column(String(12))
+    content: Mapped[str] = mapped_column(Text)
+    tool_slug: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    result: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    source: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class Session(Base):
@@ -91,6 +158,7 @@ class StudentProfile(Base):
 
 class ContentDocument(Base):
     __tablename__ = "content_documents"
+    __table_args__ = (Index("ix_content_documents_course_visibility_status", "course_id", "is_visible", "status"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
@@ -103,7 +171,19 @@ class ContentDocument(Base):
     is_visible: Mapped[bool] = mapped_column(Boolean, default=True)
     status: Mapped[str] = mapped_column(String(32), default="queued")
     chunk_count: Mapped[int] = mapped_column(Integer, default=0)
+    embedding_status: Mapped[str] = mapped_column(String(32), default="pending")
+    extracted_characters: Mapped[int] = mapped_column(Integer, default=0)
+    image_count: Mapped[int] = mapped_column(Integer, default=0)
+    visual_status: Mapped[str] = mapped_column(String(32), default="unknown")
+    visual_detail: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class StudyResourceVisit(Base):
+    __tablename__ = "study_resource_visits"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("content_documents.id", ondelete="CASCADE"), primary_key=True)
+    visited_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
 class ContentChunk(Base):
@@ -119,6 +199,8 @@ class ContentChunk(Base):
     ordinal: Mapped[int] = mapped_column(Integer)
     text: Mapped[str] = mapped_column(Text)
     char_count: Mapped[int] = mapped_column(Integer)
+    topic_label: Mapped[str | None] = mapped_column(String(160), nullable=True, index=True)
+    bloom_level: Mapped[str | None] = mapped_column(String(32), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -131,6 +213,22 @@ class AdvisorAssignment(Base):
     student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     assigned_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RiskAssessment(Base):
+    __tablename__ = "risk_assessments"
+    __table_args__ = (Index("ix_risk_assessments_student_created", "student_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    requested_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    feature_snapshot: Mapped[dict] = mapped_column(JSON, default=dict)
+    risk_probability: Mapped[float] = mapped_column(Float)
+    risk_level: Mapped[str] = mapped_column(String(16), index=True)
+    warning_triggered: Mapped[bool] = mapped_column(Boolean, default=False)
+    explanations: Mapped[list] = mapped_column(JSON, default=list)
+    model_version: Mapped[str] = mapped_column(String(120))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
 
 
 class AcademicActivity(Base):
@@ -154,8 +252,20 @@ class AcademicActivity(Base):
     created_by: Mapped[User] = relationship()
 
 
+class WebTask(Base):
+    __tablename__ = "web_tasks"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    status: Mapped[str] = mapped_column(String(16), default="queued", index=True)
+    output: Mapped[dict] = mapped_column(JSON, default=dict)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class AIJob(Base):
     __tablename__ = "ai_jobs"
+    __table_args__ = (Index("ix_ai_jobs_requester_created", "requested_by_id", "created_at"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     module: Mapped[str] = mapped_column(String(64), index=True)
@@ -182,11 +292,14 @@ class AIJobAttachment(Base):
     section_count: Mapped[int] = mapped_column(Integer, default=0)
     image_count: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String(32), default="extracted")
+    visual_status: Mapped[str] = mapped_column(String(32), default="unknown")
+    visual_detail: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class AuditLog(Base):
     __tablename__ = "audit_logs"
+    __table_args__ = (Index("ix_audit_logs_created", "created_at"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
@@ -195,3 +308,144 @@ class AuditLog(Base):
     target_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
     details: Mapped[dict] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CourseConcept(Base):
+    __tablename__ = "course_concepts"
+    __table_args__ = (UniqueConstraint("course_id", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(160))
+    description: Mapped[str] = mapped_column(Text, default="")
+    prerequisites: Mapped[list] = mapped_column(JSON, default=list)
+    default_difficulty: Mapped[float] = mapped_column(Float, default=0.0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class StudentConceptState(Base):
+    __tablename__ = "student_concept_states"
+    __table_args__ = (
+        UniqueConstraint("student_id", "concept_id"),
+        Index("ix_student_concept_course", "student_id", "course_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    concept_id: Mapped[int] = mapped_column(ForeignKey("course_concepts.id", ondelete="CASCADE"), index=True)
+    mastery: Mapped[float] = mapped_column(Float, default=0.5)
+    ability: Mapped[float] = mapped_column(Float, default=0.0)
+    standard_error: Mapped[float] = mapped_column(Float, default=1.0)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    correct_responses: Mapped[int] = mapped_column(Integer, default=0)
+    last_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class LearningInteraction(Base):
+    __tablename__ = "learning_interactions"
+    __table_args__ = (Index("ix_learning_interactions_student_created", "student_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    course_id: Mapped[int | None] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), nullable=True, index=True)
+    module: Mapped[str] = mapped_column(String(64), index=True)
+    event_type: Mapped[str] = mapped_column(String(80), index=True)
+    concept: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    details: Mapped[dict] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RecommendationEvent(Base):
+    __tablename__ = "recommendation_events"
+    __table_args__ = (Index("ix_recommendation_student_created", "student_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    strategy: Mapped[str] = mapped_column(String(40))
+    variant: Mapped[str] = mapped_column(String(40), index=True)
+    recommendations: Mapped[list] = mapped_column(JSON, default=list)
+    selected_concept: Mapped[str | None] = mapped_column(String(160), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class TutorMessage(Base):
+    __tablename__ = "tutor_messages"
+    __table_args__ = (Index("ix_tutor_messages_student_course_created", "student_id", "course_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    session_key: Mapped[str] = mapped_column(String(64), index=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(20))
+    content: Mapped[str] = mapped_column(Text)
+    citations: Mapped[list] = mapped_column(JSON, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AdaptiveResponse(Base):
+    __tablename__ = "adaptive_responses"
+    __table_args__ = (Index("ix_adaptive_student_concept_created", "student_id", "concept", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    concept: Mapped[str] = mapped_column(String(160))
+    item_id: Mapped[str] = mapped_column(String(120))
+    difficulty: Mapped[float] = mapped_column(Float)
+    correct: Mapped[bool] = mapped_column(Boolean)
+    ability_after: Mapped[float] = mapped_column(Float)
+    standard_error: Mapped[float] = mapped_column(Float)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class EngagementObservation(Base):
+    __tablename__ = "engagement_observations"
+    __table_args__ = (Index("ix_engagement_student_created", "student_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    course_id: Mapped[int | None] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), nullable=True, index=True)
+    engagement_index: Mapped[float] = mapped_column(Float)
+    status: Mapped[str] = mapped_column(String(24), index=True)
+    dimensions: Mapped[dict] = mapped_column(JSON, default=dict)
+    signals_used: Mapped[list] = mapped_column(JSON, default=list)
+    model_version: Mapped[str] = mapped_column(String(120))
+    image_retained: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ExperimentAssignment(Base):
+    __tablename__ = "experiment_assignments"
+    __table_args__ = (UniqueConstraint("student_id", "experiment"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    student_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    experiment: Mapped[str] = mapped_column(String(100), index=True)
+    variant: Mapped[str] = mapped_column(String(40), index=True)
+    assigned_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ModelFeedback(Base):
+    __tablename__ = "model_feedback"
+    __table_args__ = (Index("ix_model_feedback_module_created", "module", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("ai_jobs.id", ondelete="CASCADE"), index=True)
+    reviewer_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    module: Mapped[str] = mapped_column(String(64), index=True)
+    approved: Mapped[bool] = mapped_column(Boolean)
+    corrected_score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# Cover foreign keys used by cloud cleanup, course lookups and owner management.
+for _table, _column in (("users", "created_by_id"), ("cloud_ai_settings", "updated_by_id"),
+                        ("ai_jobs", "course_id"), ("assistant_conversations", "course_id"),
+                        ("assistant_conversations", "context_job_id"), ("content_documents", "uploaded_by_id"),
+                        ("study_resource_visits", "document_id")):
+    Index(f"ix_{_table}_{_column}", Base.metadata.tables[_table].c[_column])

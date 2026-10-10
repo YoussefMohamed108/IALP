@@ -3,18 +3,19 @@ from __future__ import annotations
 import re
 
 from fastapi import APIRouter, Query
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 
 from ..access import require_course_access
 from ..dependencies import CurrentUser, DB
 from ..models import ContentChunk, ContentDocument
+from ..knowledge_gateway import semantic_course_search
 
 
 router = APIRouter(prefix="/api/knowledge", tags=["course-knowledge"])
 
 
 @router.get("/search")
-def search_course_knowledge(
+async def search_course_knowledge(
     course_id: int,
     user: CurrentUser,
     db: DB,
@@ -22,8 +23,11 @@ def search_course_knowledge(
     limit: int = Query(default=5, ge=1, le=20),
 ):
     require_course_access(course_id, user, db)
+    semantic = await semantic_course_search(course_id, q, limit)
+    if semantic:
+        return {"query": q, "retrieval": "semantic", "items": semantic}
     terms = {term.lower() for term in re.findall(r"[\w-]+", q) if len(term) > 1}
-    rows = db.execute(
+    query = (
         select(ContentChunk, ContentDocument)
         .join(ContentDocument, ContentDocument.id == ContentChunk.document_id)
         .where(
@@ -31,8 +35,10 @@ def search_course_knowledge(
             ContentDocument.is_visible.is_(True),
             ContentDocument.status == "ready",
         )
-        .limit(500)
-    ).all()
+    )
+    if terms:
+        query = query.where(or_(*(func.lower(ContentChunk.text).contains(term, autoescape=True) for term in terms)))
+    rows = db.execute(query.limit(500)).all()
     ranked = []
     for chunk, document in rows:
         lowered = chunk.text.lower()
@@ -42,6 +48,7 @@ def search_course_knowledge(
     ranked.sort(key=lambda item: (-item[0], item[1].ordinal))
     return {
         "query": q,
+        "retrieval": "lexical-fallback",
         "items": [
             {
                 "chunk_id": chunk.id,

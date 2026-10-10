@@ -1,0 +1,18 @@
+groups:
+  - name: ialp
+    rules:
+      - alert: IALPServiceDown
+        expr: up{job=~"ialp-.*"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "IALP service is unavailable"}
+      - alert: IALPHighErrorRate
+        expr: rate(ialp_http_requests_total{status=~"5.."}[5m]) / clamp_min(rate(ialp_http_requests_total[5m]), 0.001) > 0.05
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "IALP API 5xx rate exceeds 5%"}
+      - alert: IALPModelLatency
+        expr: rate(ialp_model_request_duration_seconds_sum[5m]) / clamp_min(rate(ialp_model_request_duration_seconds_count[5m]), 0.001) > 2
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "Mean model latency exceeds two seconds"}

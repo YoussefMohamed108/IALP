@@ -1,0 +1,6 @@
+chromadb>=1.4,<2
+sentence-transformers>=5.1,<6
+fastapi>=0.115,<1
+uvicorn[standard]>=0.34,<1
+pydantic>=2.10,<3
+numpy>=2.0,<3

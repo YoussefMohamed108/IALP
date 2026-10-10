@@ -1,0 +1,7 @@
+FROM python:3.13-slim
+WORKDIR /app
+COPY requirements-ai.txt requirements-ai-gpu.txt requirements-knowledge.txt ./
+RUN pip install --no-cache-dir -r requirements-ai.txt -r requirements-ai-gpu.txt -r requirements-knowledge.txt --extra-index-url https://download.pytorch.org/whl/cu128
+COPY ai_services ./ai_services
+ENV PYTHONPATH=/app
+EXPOSE 8000

@@ -18,9 +18,23 @@ const waitForAnimations = (locator) => locator.evaluate((element) => Promise.all
     await page.goto(baseURL);
     await page.getByRole("button", { name: "Teacher" }).click();
     await page.getByRole("button", { name: /Enter workspace/ }).click();
-    await page.getByRole("heading", { name: "Overview" }).waitFor();
+    await page.getByRole("heading", { name: "Dashboard" }).waitFor();
 
-    await page.getByRole("button", { name: /Coursework/ }).click();
+    await page.getByRole("button", { name: /AI study support/ }).click();
+    await page.getByLabel("Your message").fill("Summarize this lecture and make 5 MCQs based on it");
+    await page.locator("#assistantFiles").setInputFiles("C:/Users/yousu/Downloads/MSA/CV/Lectures-20260926/CV Lecture 09_cameras2_slides-2.pptx");
+    await page.locator("#assistantSend").click();
+    await page.locator(".assistant-combined-output", { hasText: "Slide Summarizer" }).waitFor();
+    await page.locator(".assistant-combined-output", { hasText: "Quiz Generator" }).waitFor();
+    await page.locator("#assistantMessages").getByText(/intrinsic parameters/).first().waitFor();
+    const summaryVisible = await page.locator(".assistant-combined-output").first().evaluate((element) => {
+      const feed = element.closest(".assistant-messages");
+      return element.getBoundingClientRect().top < feed.getBoundingClientRect().bottom;
+    });
+    if (!summaryVisible) throw new Error("Combined result opened at the quiz instead of the summary");
+    await page.screenshot({ path: path.join(screenshotDir, "teacher-academic-chat-combined.png"), fullPage: true });
+
+    await page.getByRole("button", { name: /Timeline/ }).click();
     await page.getByRole("button", { name: /Add coursework/ }).click();
     const activityDialog = page.getByRole("dialog");
     await activityDialog.getByLabel("Type").selectOption("assignment");
@@ -32,7 +46,7 @@ const waitForAnimations = (locator) => locator.evaluate((element) => Promise.all
     await page.getByRole("heading", { name: "Neural network worksheet" }).waitFor();
     await page.screenshot({ path: path.join(screenshotDir, "teacher-coursework.png"), fullPage: true });
 
-    await page.getByRole("button", { name: /Lecture materials/ }).click();
+    await page.getByRole("button", { name: /Course resources/ }).click();
     await page.getByLabel(/Upload PDF/).setInputFiles("C:/My Projects/Grad/IALP Revised Proposal (final version).pdf");
     await page.getByRole("button", { name: "Upload", exact: true }).click();
     await page.getByText("IALP Revised Proposal (final version).pdf").waitFor();
@@ -40,11 +54,11 @@ const waitForAnimations = (locator) => locator.evaluate((element) => Promise.all
     await page.getByRole("button", { name: /Sign out/ }).click();
     await page.getByRole("button", { name: "Student" }).click();
     await page.getByRole("button", { name: /Enter workspace/ }).click();
-    await page.getByRole("heading", { name: "Overview" }).waitFor();
+    await page.getByRole("heading", { name: "Dashboard" }).waitFor();
     if (await page.locator("#toast").evaluate((element) => element.classList.contains("show"))) throw new Error("A notification from the previous user remained visible after sign-in");
     await page.screenshot({ path: path.join(screenshotDir, "student-overview.png"), fullPage: true });
 
-    await page.getByRole("button", { name: /Lecture materials/ }).click();
+    await page.getByRole("button", { name: /Course resources/ }).click();
     await page.getByText("IALP Revised Proposal (final version).pdf").waitFor();
     await waitForAnimations(page.locator("#materialsPage"));
     await page.screenshot({ path: path.join(screenshotDir, "student-lecture-library.png"), fullPage: true });

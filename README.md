@@ -1,13 +1,18 @@
 # IALP desktop and web application
 
-This repository implements the application foundation described in the graduation proposal: a FastAPI backend, responsive HTML/CSS/JavaScript dashboard, role-based permissions, relational database, desktop shell, and integration points for nine independent AI services.
+The PC-backed website deployment is documented in [deployment/WEBSITE.md](deployment/WEBSITE.md).
+
+For the current implementation, provider switching, fresh-clone setup, private artifact transfer, validation results, and remaining work, start with [HANDOVER.md](HANDOVER.md). Earlier model/deployment records describe their dated validation stages, not a production-readiness guarantee.
+
+This repository implements the release-candidate described in the graduation proposal: a FastAPI backend, responsive HTML/CSS/JavaScript dashboard, role-based permissions, relational database, desktop shell, embedded course retrieval, and nine independent AI services.
 
 ## Completed platform scope
 
-Everything outside the nine AI implementations is wired and usable:
+The application and all nine module workflows are wired and usable:
 
-- Admin, teacher, student, and academic-advisor authentication with server-enforced role permissions.
-- Account creation/deactivation, course lifecycle, enrollment, and teacher ownership rules.
+- Admin, lecturer, student, and academic-advisor authentication with server-enforced role permissions. Local accounts may sign in by email or an optional university-style username; this is not MSA SSO.
+- Site admins provision accounts and assign lecturers to units. Lecturers manage only their assigned units, activities, materials, and enrolments of existing student accounts; students see only enrolled units. Advisors remain a project-specific support role.
+- A Moodle-inspired Dashboard → My courses → Unit page presents learning materials, assignments, and deadlines together. This follows MSA's published student/instructor guides; exact private-theme parity requires authenticated reference screenshots.
 - Course-material upload, listing, authenticated download, and archival.
 - University-style coursework calendar: teachers schedule assignments, quizzes, and projects; enrolled students see published deadlines.
 - PDF, PPTX, and DOCX attachments inside every permitted AI tool, with local text extraction and model-context delivery.
@@ -17,7 +22,9 @@ Everything outside the nine AI implementations is wired and usable:
 - Student lecture library with authenticated downloads for enrolled courses.
 - Searchable course-content chunks, safe service fallback, login/AI rate limits, request IDs, metrics, structured logs, Docker/PostgreSQL support, API docs, CI, tests, and Windows packaging.
 
-The AI workspace is explicitly an integration stub. It demonstrates each service contract in mock mode; it does not claim that any of the nine models is trained or production-ready.
+The generative modules support local Ollama, the legacy Qwen3-4B CUDA service, and owner-configured Gemini text/vision. Dropout early warning uses XGBoost/TreeSHAP; originality combines PAN-evaluated lexical/semantic matching with a conservative HC3/M4 classifier; learning paths use course-scoped collaborative filtering; the tutor uses Chroma/MiniLM RAG; difficulty uses MAP Rasch estimation; and engagement fuses behavioral signals with an experimental opt-in DAiSEE face-aligned R3D-18 model. Generated grades, warnings, integrity evidence, and engagement signals remain advisory and human-reviewed.
+
+Model artifacts, release gates, checksums, and exact trained-versus-pretrained provenance are documented in `docs/MODEL_RELEASE.md`. Regenerate the local machine-readable registry with `python scripts/finalize_models.py`.
 
 
 ## Run locally
@@ -30,6 +37,49 @@ py -3.13 -m venv .venv
 
 The API documentation is available at `http://127.0.0.1:8765/api/docs` while the app is running.
 
+### Run with the Phase 1 GPU models
+
+After the one-time GPU dependency and model download described in `docs/PHASE1_AI_MODULES.md`, run:
+
+```powershell
+.\run-gpu.ps1
+```
+
+The portal opens first while the shared Qwen server on port 8010 and the other AI sidecars prepare in the background. A status banner reports preparation; courses, materials, and account tools are usable immediately. AI requests return a clear retry message until preparation finishes. Closing the app stops locally created sidecars, including during model warm-up. Qwen and engagement inference use CUDA; tabular, originality, and retrieval workloads preserve VRAM on CPU.
+
+The current desktop build uses Ollama for its text and vision tasks; it does not start the built-in Qwen sidecar. The older GPU service can still be run separately with the launcher when developing that backend:
+
+```powershell
+.\run-gpu.ps1 -UseExecutable
+```
+
+Model weights stay outside the executable. The current build requires the Ollama models described below; `IALP_AUTO_GPU=0` affects only the legacy built-in sidecar.
+
+## Choose your own language model
+
+The **AI learning tools** page is now a course-scoped conversation. Ask a course question, request a summary, or ask for practice questions/MCQs; IALP routes the message to tutoring, slide summarization, or quiz generation and labels the tool used. A combined request such as “Summarize this lecture and make 5 MCQs” runs both tools in one turn against the same attached document and displays the summary first. Attach PDF, PPTX, or DOCX files in the chat. Conversations, response style, and the optional “How I like to learn” note are stored per account, not shared with other users. Course permissions still apply. Grading, originality, learning paths, adaptive difficulty, engagement, and advisor risk stay in dedicated controls because they require structured evidence, consent, or staff review.
+
+Type `/` at the start of a chat message to choose a tool from the suggestion menu. `/quiz` (or `/quiz-generator`), `/summary` (or `/slide-summarizer`), and `/tutor` (or `/tutoring-chatbot`) override automatic routing; for example, `/quiz Make 10 MCQs from the attached lectures`. The command prefix is removed from that request's tool input, but remains visible in the user's private chat history. Unsupported commands give a clear error; dedicated controls cannot be bypassed through chat.
+
+The local text-only fallback screens out slide metadata and repetitive fragments, and it marks a sparse text summary as partial. Chat quiz requests require a working language model and grounded lecture material; an image-heavy lecture also requires visual analysis. If either is unavailable, IALP reports the limitation instead of presenting text-only cloze questions as a reliable quiz. Image-heavy slides still require human review because visual analysis can be partial.
+
+For this prototype, the desktop launcher defaults all four LLM tools to `qwen3.5:9b` and visual lecture analysis to `qwen3-vl:8b-instruct` in Ollama. The private website owner can now switch between local models and Gemini in AI model settings; demo accounts cannot change the shared API configuration. See [HANDOVER.md](HANDOVER.md) for precedence and key-backup details. Install/start Ollama and pull both models before using local inference:
+
+```powershell
+ollama pull qwen3.5:9b
+ollama pull qwen3-vl:8b-instruct
+```
+
+Other deployments may configure `IALP_LOCAL_TEXT_MODEL` and `IALP_VISION_MODEL` before launch to choose different installed models. Without the fixed text-model variable, the account-level model selector remains available for development.
+
+IALP discovers installed models using `/api/tags` and generates schema-constrained responses through `/api/chat`. No built-in Qwen weights or GPU Python environment are needed for the Ollama generation path. Connection/output errors are reported rather than silently replacing lecture-based work with baseline text. For quizzes, only validated questions are shown; if fewer than requested pass source checks after bounded retries, the result is labelled partial with the actual count.
+
+Ollama uses a 16,384-token context and reserves up to 2,048 output tokens by default (`IALP_OLLAMA_CONTEXT_TOKENS`, `IALP_OLLAMA_OUTPUT_TOKENS`). This allows lecture text and visual evidence to fit without cutting off the JSON answer. If Ollama reports a length stop, IALP retries once with a larger budget, capped at 32,768 context tokens and 4,096 output tokens. Quiz batches retain previously validated questions if a later batch fails. Questions are assigned distinct teaching passages across the full uploaded lectures, including later slides; repeated prompts or answer facts are excluded. Bounded top-up passes use unused passages when a question fails validation. Each lecture-based question includes a verified supporting quotation and slide/page reference, visible inside its answer details.
+
+The default Ollama connection is `http://127.0.0.1:11434`. In a hosted deployment this is the backend computer, not the browser user's computer. Operators can configure `IALP_OLLAMA_URL`; it is not an arbitrary user-supplied URL.
+
+Model selection changes only the four LLM tools. It does not replace dropout, originality, recommendation, adaptive difficulty, engagement, or retrieval embeddings. Documentation: [Ollama chat API](https://docs.ollama.com/api/chat), [installed models API](https://docs.ollama.com/api/tags).
+
 ## Demo accounts
 
 | Role | Email | Password |
@@ -37,8 +87,11 @@ The API documentation is available at `http://127.0.0.1:8765/api/docs` while the
 | Admin | `admin@ialp.local` | `Admin123!` |
 | Teacher | `teacher@ialp.local` | `Teacher123!` |
 | Student | `student@ialp.local` | `Student123!` |
+| Academic advisor | `advisor@ialp.local` | `Advisor123!` |
 
 Change these credentials before any real pilot. They are seeded only when the database is empty.
+
+The login form is for IALP's own database. Do not enter MSA passwords into IALP; institutional authentication would require a separately authorized SSO integration.
 
 ## Build the Windows executable
 
@@ -46,9 +99,13 @@ Run `./build.ps1`. It creates `dist/IALP.exe` after installing dependencies and 
 
 ## Model integration
 
-The app works in deterministic mock mode today so the complete interface and permissions can be tested before models are ready. See `ARCHITECTURE.md` and `.env.example` to connect each real service. Keep models independently deployable, health-checked, and observable as required by the proposal.
+The app supports lightweight local-fallback mode and model-service mode. All nine modules use strict response contracts, health endpoints, validation, persistence, and safe failure behavior. See `ARCHITECTURE.md` and `.env.example` for configuration.
 
-AI-tool attachments are parsed immediately with PyMuPDF, python-pptx, or python-docx and passed to the selected model service as `documents` in the prediction payload. Each file is persisted with a UUID key, checksum, extraction counts, and job ownership in `ai_job_attachments`. Course materials are also extracted into bounded searchable chunks. Text-based documents work now; scanned PDF pages use Tesseract OCR when it is installed and discoverable. Embeddings remain the future RAG model/index responsibility.
+Run the application, PostgreSQL, Redis, Chroma retrieval, and all nine independently health-checked module services using `docker compose up --build`. Local model ports are 8011–8020 as defined in `docker-compose.yml`.
+
+AI-tool attachments are parsed with PyMuPDF, python-pptx, or python-docx and passed to the selected service. Course materials become bounded, topic/Bloom-tagged chunks and MiniLM embeddings in embedded Chroma; Redis caches frequent course retrievals. Scanned PDF pages use Tesseract OCR when installed.
+
+Visual lecture enrichment is a separate local provider. The current desktop build expects `qwen3-vl:8b-instruct` in Ollama; other deployments can set `IALP_VISION_MODEL` to require a different installed variant. When a PDF page contains images (or little native text), a PPTX slide contains embedded pictures, or a DOCX contains embedded images, IALP asks the vision model for visible text and a grounded diagram description. Transparent and small slide images are placed on white and scaled for legibility. That source-labelled evidence is appended to document text before any summary, quiz, or course-material indexing. The result is cached by image hash and model, and limited to 24 images per document by default to bound processing time (`IALP_VISION_MAX_IMAGES`). The chat reports if visual analysis was unavailable or partial; native text remains usable. Set `IALP_VISION_PROVIDER=off` to disable. Native PowerPoint vector shapes are not rendered by this first local adapter, so image-heavy decks should be checked against the original slides. The provider boundary in `app/vision_gateway.py` is designed to allow an API-backed vision provider at deployment without changing the academic tools.
 
 ## Production checklist
 
@@ -59,4 +116,4 @@ AI-tool attachments are parsed immediately with PyMuPDF, python-pptx, or python-
 - Put the API behind TLS, restrict CORS, and manage secrets outside source control.
 - Connect `/metrics` and JSON logs to the institution's Prometheus/Grafana and log stack; run the included load baseline in the target environment.
 
-See `PROPOSAL_COMPLIANCE.md` for the proposal-by-proposal status and `OPERATIONS.md` for deployment, backup, monitoring, and rollback guidance.
+See `PROPOSAL_COMPLIANCE.md` for the proposal-by-proposal status, `docs/DEPLOYMENT.md` for deployment and rollback guidance, and `docs/PERFORMANCE.md` for reproducible optimization measurements.

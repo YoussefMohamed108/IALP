@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.orm import Session as DBSession
+from sqlalchemy.orm import Session as DBSession, joinedload
 
 from .database import get_db
 from .models import Role, Session, User
@@ -22,7 +22,11 @@ def current_user(
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Authentication required")
     raw_token = authorization.removeprefix("Bearer ").strip()
-    session = db.scalar(select(Session).where(Session.token_hash == token_hash(raw_token)))
+    session = db.scalar(
+        select(Session)
+        .options(joinedload(Session.user))
+        .where(Session.token_hash == token_hash(raw_token))
+    )
     if not session:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid session")
     expires = session.expires_at
@@ -47,4 +51,3 @@ def require_roles(*roles: Role):
         return user
 
     return dependency
-

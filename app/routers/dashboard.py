@@ -5,10 +5,29 @@ from sqlalchemy import func, select
 
 from ..dependencies import CurrentUser, DB
 from ..model_gateway import TOOLS
-from ..models import AIJob, AdvisorAssignment, Course, Enrollment, Role, StudentProfile, User
+from ..models import AIJob, AdvisorAssignment, Course, Enrollment, Role, StudentProfile, User, AssistantConversation, ContentDocument, StudyResourceVisit
 
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
+
+
+@router.get("/study")
+def study_dashboard(user: CurrentUser, db: DB):
+    courses = select(Course.id).where(Course.is_active.is_(True))
+    if user.role == Role.STUDENT:
+        courses = courses.where(Course.id.in_(select(Enrollment.course_id).where(Enrollment.student_id == user.id)))
+    elif user.role == Role.TEACHER:
+        courses = courses.where(Course.teacher_id == user.id)
+    elif user.role != Role.ADMIN:
+        return {"recent_lectures": [], "conversations": []}
+    rows = db.execute(select(ContentDocument, StudyResourceVisit.visited_at).join(StudyResourceVisit,
+        StudyResourceVisit.document_id == ContentDocument.id).where(StudyResourceVisit.user_id == user.id,
+        ContentDocument.course_id.in_(courses), ContentDocument.is_visible.is_(True)).order_by(StudyResourceVisit.visited_at.desc()).limit(4)).all()
+    chats = db.scalars(select(AssistantConversation).where(AssistantConversation.user_id == user.id,
+        AssistantConversation.course_id.in_(courses)).order_by(AssistantConversation.updated_at.desc()).limit(3))
+    return {"recent_lectures": [{"id": item.id, "course_id": item.course_id, "name": item.original_name,
+                                "visited_at": visited.isoformat()} for item, visited in rows],
+            "conversations": [{"id": item.id, "course_id": item.course_id, "title": item.title} for item in chats]}
 
 
 @router.get("")
@@ -17,10 +36,25 @@ def dashboard(user: CurrentUser, db: DB):
     recent = list(db.scalars(select(AIJob).where(AIJob.requested_by_id == user.id).order_by(AIJob.created_at.desc()).limit(5)))
     base = {"role": user.role.value, "tool_count": tool_count, "recent_jobs": [{"id": j.id, "module": j.module, "status": j.status, "latency_ms": j.latency_ms, "created_at": j.created_at} for j in recent]}
     if user.role == Role.ADMIN:
-        base["metrics"] = {"users": db.scalar(select(func.count(User.id))) or 0, "teachers": db.scalar(select(func.count(User.id)).where(User.role == Role.TEACHER)) or 0, "students": db.scalar(select(func.count(User.id)).where(User.role == Role.STUDENT)) or 0, "courses": db.scalar(select(func.count(Course.id))) or 0}
+        users, teachers, students, courses = db.execute(
+            select(
+                func.count(User.id),
+                func.count(User.id).filter(User.role == Role.TEACHER),
+                func.count(User.id).filter(User.role == Role.STUDENT),
+                select(func.count(Course.id)).scalar_subquery(),
+            )
+        ).one()
+        base["metrics"] = {"users": users, "teachers": teachers, "students": students, "courses": courses}
     elif user.role == Role.TEACHER:
         course_ids = select(Course.id).where(Course.teacher_id == user.id)
-        base["metrics"] = {"courses": db.scalar(select(func.count(Course.id)).where(Course.teacher_id == user.id)) or 0, "students": db.scalar(select(func.count(func.distinct(Enrollment.student_id))).where(Enrollment.course_id.in_(course_ids))) or 0, "ai_jobs": db.scalar(select(func.count(AIJob.id)).where(AIJob.requested_by_id == user.id)) or 0, "tools": tool_count}
+        courses, students, ai_jobs = db.execute(
+            select(
+                select(func.count(Course.id)).where(Course.teacher_id == user.id).scalar_subquery(),
+                select(func.count(func.distinct(Enrollment.student_id))).where(Enrollment.course_id.in_(course_ids)).scalar_subquery(),
+                select(func.count(AIJob.id)).where(AIJob.requested_by_id == user.id).scalar_subquery(),
+            )
+        ).one()
+        base["metrics"] = {"courses": courses, "students": students, "ai_jobs": ai_jobs, "tools": tool_count}
     elif user.role == Role.ADVISOR:
         base["metrics"] = {"assigned_students": db.scalar(select(func.count(AdvisorAssignment.id)).where(AdvisorAssignment.advisor_id == user.id)) or 0, "tools": tool_count}
     else:

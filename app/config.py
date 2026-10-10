@@ -20,8 +20,10 @@ def default_database_url() -> str:
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "IALP"
+    public_mode: bool = os.getenv("IALP_PUBLIC_MODE", "0") == "1"
     database_url: str = os.getenv("IALP_DATABASE_URL", default_database_url())
     model_mode: str = os.getenv("IALP_MODEL_MODE", "mock")
+    model_timeout_seconds: float = float(os.getenv("IALP_MODEL_TIMEOUT_SECONDS", "120"))
     session_hours: int = int(os.getenv("IALP_SESSION_HOURS", "12"))
     host: str = os.getenv("IALP_HOST", "127.0.0.1")
     port: int = int(os.getenv("IALP_PORT", "8765"))

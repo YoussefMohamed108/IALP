@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, HTTPException, status
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select
 
 from ..config import settings
 from ..dependencies import CurrentUser, DB
@@ -19,7 +19,8 @@ router = APIRouter(prefix="/api/auth", tags=["authentication"])
 @router.post("/login")
 def login(payload: LoginRequest, db: DB):
     limit_key = f"login:{payload.email.strip().lower()}"
-    user = db.scalar(select(User).where(User.email == payload.email.lower()))
+    identifier = payload.email.strip().lower()
+    user = db.scalar(select(User).where(or_(User.email == identifier, User.username == identifier)))
     if not user or not user.is_active or not verify_password(payload.password, user.password_hash):
         reject_if_limited(limit_key, limit=5, window_seconds=60)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid email or password")

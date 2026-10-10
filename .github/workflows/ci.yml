@@ -15,10 +15,17 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: python -m pip install -r requirements.txt -r requirements-build.txt pip-audit
-      - run: python -m compileall -q app desktop.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m compileall -q app ai_services scripts deployment desktop.py
+      - run: node --check app/static/app.js
+      - run: node --check app/static/chat-output.js
+      - run: node --test tests/ai_result_ui.test.cjs tests/chat_copy_ui.test.cjs tests/chat_progress_ui.test.cjs tests/gemini_settings_ui.test.cjs tests/study_experience_ui.test.cjs
       - run: python -m pytest -q
       - run: pip-audit -r requirements.txt --progress-spinner off
       - run: python -m PyInstaller --clean --noconfirm IALP.spec
+      - run: docker compose config --quiet
       - uses: actions/upload-artifact@v4
         with:
           name: IALP-windows

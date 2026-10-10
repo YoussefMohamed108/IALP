@@ -14,7 +14,10 @@ a = Analysis(
     hiddenimports=hiddenimports,
     hookspath=[],
     runtime_hooks=[],
-    excludes=["tkinter"],
+    # All ML runtimes are independent sidecars launched from .venv. Keeping
+    # their CUDA/scientific stacks out of the desktop shell preserves a small,
+    # fast executable and prevents duplicate model memory.
+    excludes=["tkinter", "torch", "transformers", "accelerate", "safetensors", "pandas", "sklearn", "scipy", "xgboost", "joblib", "narwhals"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)
@@ -32,4 +35,3 @@ exe = EXE(
     console=False,
     disable_windowed_traceback=False,
 )
-

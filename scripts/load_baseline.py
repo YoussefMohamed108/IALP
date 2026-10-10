@@ -9,8 +9,8 @@ import httpx
 
 
 BASE_URL = os.getenv("IALP_LOAD_URL", "http://127.0.0.1:8765")
-REQUESTS = int(os.getenv("IALP_LOAD_REQUESTS", "200"))
-CONCURRENCY = int(os.getenv("IALP_LOAD_CONCURRENCY", "25"))
+REQUESTS = int(os.getenv("IALP_LOAD_REQUESTS", "1000"))
+CONCURRENCY = int(os.getenv("IALP_LOAD_CONCURRENCY", "200"))
 
 
 async def main() -> None:
