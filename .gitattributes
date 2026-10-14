@@ -1,0 +1,22 @@
+# Completed engagement protocols hash these exact source/document bytes.
+# Keep Windows checkout line-ending conversion from invalidating that evidence.
+ai_services/engagement_facial_temporal.py -text
+ai_services/engagement_transfer.py -text
+ai_services/engagement_video_model.py -text
+scripts/build_engagement_face_cache.py -text
+scripts/engagement_backbone_data.py -text
+scripts/engagement_facial_features.py -text
+scripts/evaluate_engagement_blends.py -text
+scripts/model_quality.py -text
+scripts/prepare_cmose_transfer.py -text
+scripts/prepare_engagement_facial_sequences.py -text
+scripts/train_engagement_backbones.py -text
+scripts/train_engagement_balanced.py -text
+scripts/train_engagement_cmose_transfer.py -text
+scripts/train_engagement_facial_study.py -text
+scripts/train_engagement_model.py -text
+docs/ENGAGEMENT_BACKBONE_STUDY_*.md -text
+docs/ENGAGEMENT_BALANCED_STUDY_*.md -text
+docs/ENGAGEMENT_BLEND_PROTOCOL_*.md -text
+docs/ENGAGEMENT_CMOSE_TRANSFER_PROTOCOL_*.md -text
+docs/ENGAGEMENT_FACIAL_SEQUENCE_PROTOCOL_*.md -text
