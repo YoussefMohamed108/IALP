@@ -15,7 +15,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from scripts.train_engagement_model import usable_rows
+from scripts.train_engagement_model import usable_rows, cache_fingerprint
 
 
 MODEL = ROOT / "data" / "models" / "engagement" / "face_detection_yunet_2023mar.onnx"
@@ -71,11 +71,11 @@ def aligned_clip(path: Path, detector, frames: int, size: int) -> tuple[np.ndarr
 
 def build(split: str, frames: int, size: int, seed: int) -> dict:
     name = split.lower()
-    output_path = CACHE / f"{name}-faces-yunet-v1-{frames}x{size}.npy"
+    rows = usable_rows(split, None, seed)
+    output_path = CACHE / f"{name}-faces-yunet-v2-{frames}x{size}-{cache_fingerprint(rows)}.npy"
     index_path = output_path.with_suffix(".json")
     if output_path.is_file() and index_path.is_file():
         return json.loads(index_path.read_text(encoding="utf-8"))["statistics"]
-    rows = usable_rows(split, None, seed)
     output = np.lib.format.open_memmap(output_path, mode="w+", dtype=np.uint8, shape=(len(rows), frames, size, size, 3))
     detector = cv2.FaceDetectorYN.create(str(MODEL), "", (640, 480), 0.60, 0.3, 5000)
     identifiers, labels = [], []

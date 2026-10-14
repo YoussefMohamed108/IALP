@@ -20,6 +20,7 @@ const state = {
   engagementOpenedAt: null,
   engagementFocusChanges: 0,
   engagementStream: null,
+  engagementCaptureController: null,
 };
 
 const $ = (selector) => document.querySelector(selector);
@@ -39,65 +40,8 @@ let activeChatCommand = 0;
 let llmSettingsLocked = false;
 let geminiCanManage = false;
 let geminiEnabled = false;
+let llmPersonalMode = false;
 
-async function api(path, options = {}) {
-  const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
-  const token = state.token;
-  if (token) headers.Authorization = `Bearer ${token}`;
-  const response = await aiFetch(path, { ...options, headers });
-  if (response.status === 401 && path !== "/api/auth/login") {
-    if (state.token === token) logout();
-    throw new Error("Your session expired");
-  }
-  if (!response.ok) {
-    let body = {};
-    try { body = await response.json(); } catch {}
-    throw new Error(body.detail || "Request failed");
-  }
-  return response.status === 204 ? null : response.json();
-}
-
-function authHeaders() {
-  return state.token ? { Authorization: `Bearer ${state.token}` } : {};
-}
-
-async function aiFetch(path, options = {}) {
-  const { onProgress, onTask, ...requestOptions } = options;
-  let queuedPath;
-  if (options.method === "POST") {
-    if (path === "/api/assistant/messages") queuedPath = "/api/web/tasks/assistant";
-    if (path === "/api/assistant/messages-with-attachments") queuedPath = "/api/web/tasks/assistant-with-attachments";
-    const tool = path.match(/^\/api\/tools\/([^/]+)\/(run|run-with-attachments)$/);
-    if (tool && window.IALP_WEB_QUEUE) queuedPath = `/api/web/tasks/tools/${tool[1]}${tool[2] === "run" ? "" : "/attachments"}`;
-  }
-  let response;
-  try { response = await fetch(queuedPath || path, requestOptions); }
-  catch { markBackendOffline(); throw new Error("The PC backend is unreachable. Check the launcher and internet connection, then retry. Your saved chats have not been deleted."); }
-  if ([502, 503, 504, 530].includes(response.status)) {
-    checkBackendAvailability();
-  }
-  if (!queuedPath || response.status !== 202) return response;
-  const { task_id } = await response.json();
-  onTask?.(task_id);
-  const token = state.token;
-  onProgress?.({stage: "queued", detail: "Waiting for the PC", tools: {}, outputs: []});
-  const deadline = Date.now() + 30 * 60 * 1000;
-  while (Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-    if (state.token !== token) throw new Error("Your account changed while this request was running.");
-    let status;
-    try { status = await fetch(`/api/web/tasks/${task_id}`, { headers: authHeaders(), cache: "no-store" }); }
-    catch { markBackendOffline(); throw new Error("Connection lost while processing. The PC may still be working. Reconnect and check this chat's history before submitting again."); }
-    if (!status.ok) return status;
-    const result = await status.json();
-    if (result.progress) onProgress?.(result.progress);
-    if (result.status === "cancelling") onProgress?.({stage: "cancelling", detail: "Cancellation requested. Waiting for the active GPU call to finish safely; no new reply will be saved.", tools: {}, outputs: []});
-    if (result.status === "cancelled") return new Response(JSON.stringify({detail: result.error || "Cancelled by you."}), {status: 409, headers: {"Content-Type": "application/json"}});
-    if (result.status === "completed") return new Response(JSON.stringify(result.result), { status: 200, headers: { "Content-Type": "application/json" } });
-    if (result.status === "failed") return new Response(JSON.stringify({ detail: result.error || "The AI request failed" }), { status: 422, headers: { "Content-Type": "application/json" } });
-  }
-  throw new Error("This request is taking unusually long. Check the PC backend; completed chat replies remain in your history.");
-}
 
 function toast(message, error = false) {
   const element = $("#toast");
@@ -107,13 +51,6 @@ function toast(message, error = false) {
   element.timer = setTimeout(() => { element.className = "toast"; }, 2800);
 }
 
-function initials(name) {
-  return name.split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
-}
-
-function label(slug) {
-  return slug.split("-").map((part) => part[0].toUpperCase() + part.slice(1)).join(" ");
-}
 
 function quizOptionsFromInput(input) {
   const options = {};
@@ -127,18 +64,6 @@ function quizOptionsFromInput(input) {
   return options;
 }
 
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>'"]/g, (character) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;",
-  })[character]);
-}
-
-function formatBytes(bytes) {
-  if (!bytes) return "0 B";
-  const units = ["B", "KB", "MB", "GB"];
-  const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-  return `${(bytes / (1024 ** index)).toFixed(index ? 1 : 0)} ${units[index]}`;
-}
 
 async function login(email, password) {
   const result = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
@@ -149,6 +74,7 @@ async function login(email, password) {
 }
 
 function logout() {
+  stopEngagementCamera();
   localStorage.removeItem("ialp_token");
   state.token = null;
   state.user = null;
@@ -205,7 +131,7 @@ async function enterApp() {
   $("#loginView").classList.add("hidden");
   $("#appView").classList.remove("hidden");
   $("#userName").textContent = state.user.full_name;
-  $("#userRole").textContent = { admin: "Site administrator", teacher: "Lecturer", student: "Student", advisor: "Academic advisor" }[state.user.role] || state.user.role;
+  $("#userRole").textContent = ({ admin: "Administrator", teacher: "Lecturer", student: "Student", advisor: "Lecturer" }[state.user.role] || state.user.role) + (state.user.can_advise ? " · Advising" : "");
   $("#userInitials").textContent = initials(state.user.full_name);
   $("#metricGrid").innerHTML = '<div class="empty-state">Loading your dashboard…</div>';
   $("#peopleNavLabel").textContent = state.user.role === "admin" ? "Site users" : "Participants";
@@ -216,7 +142,7 @@ async function enterApp() {
   $$(".analytics-only").forEach((element) => element.classList.toggle("hidden", !["admin", "teacher", "advisor"].includes(state.user.role)));
   $$(".admin-only").forEach((element) => element.classList.toggle("hidden", state.user.role !== "admin"));
   $$(".student-only").forEach((element) => element.classList.toggle("hidden", state.user.role !== "student"));
-  $("#newRole").innerHTML = '<option value="student">Student</option><option value="teacher">Lecturer</option><option value="advisor">Academic advisor</option><option value="admin">Site administrator</option>';
+  $("#newRole").innerHTML = '<option value="student">Student</option><option value="teacher">Lecturer</option><option value="admin">Administrator</option>';
   await navigate("overview");
   await Promise.all([
     loadOverview(),
@@ -270,6 +196,7 @@ function setSpecializedToolsExpanded(expanded) {
 }
 
 function openTool(slug) {
+  stopEngagementCamera();
   if (slug === "dropout-predictor") {
     navigate("analytics");
     toast("Choose an assigned student to calculate an explainable risk estimate");
@@ -295,6 +222,7 @@ function openTool(slug) {
   renderToolAttachments();
   $("#engagementCapture").classList.toggle("hidden", !engagement);
   $("#includeSnapshot").checked = false;
+  $("#engagementCaptureStatus").textContent = "";
   state.engagementOpenedAt = engagement ? performance.now() : null;
   state.engagementFocusChanges = 0;
   $("#runToolBtn").innerHTML = phaseOne ? 'Generate output <span>✦</span>' : originality ? 'Check originality <span>✦</span>' : 'Run module <span>✦</span>';
@@ -303,70 +231,6 @@ function openTool(slug) {
   $("#toolDialog").showModal();
 }
 
-function renderToolResult(slug, result, source) {
-  if (result.presentation_original) {
-    const translated = {...result};
-    delete translated.presentation_original;
-    return `<p class="result-note">${escapeHtml(result.presentation_notice || "Translated presentation; original lecture evidence is unchanged.")}</p><div ${result.presentation_language === "Arabic" ? 'lang="ar" dir="rtl"' : 'dir="auto"'}>${renderToolResult(slug, translated, source)}</div><details class="result-original"><summary>Original grounded English response</summary>${renderToolResult(slug, result.presentation_original, source)}</details>`;
-  }
-  const modelLabel = result.llm_model || result.model_version;
-  const names = {"quiz-generator": "Quiz", "slide-summarizer": "Lecture summary", "automated-grader": "Answer review", "plagiarism-detector": "Originality screening", "path-recommender": "Learning path", "tutoring-chatbot": "Course answer", "adaptive-difficulty": "Practice adjustment", "engagement-detector": "Engagement reflection"};
-  const unavailable = result.available === false;
-  const limited = result.degraded || result.partial || String(source).startsWith("degraded") || result.grounded === false || (slug === "plagiarism-detector" && !result.reference_count) || (slug === "adaptive-difficulty" && !result.response_count) || (slug === "path-recommender" && !(result.recommendations || []).length);
-  const status = unavailable ? "Unavailable" : limited ? "Limited" : result.requires_teacher_review ? "Review" : "Ready";
-  const heading = `<div class="result-heading"><div><span>${escapeHtml(names[slug] || "AI result")}</span><small>${escapeHtml(modelLabel || source || "Local service")}</small></div><strong class="result-status result-status-${status.toLowerCase()}">${status}</strong></div>`;
-  const note = (message) => message ? `<p class="result-warning">${escapeHtml(message)}</p>` : "";
-  if (unavailable) return `${heading}<div class="result-content">${note(result.notice || "This model is unavailable. No result was produced.")}</div>`;
-  if (slug === "quiz-generator" && Array.isArray(result.questions)) {
-    const notice = note(result.notice);
-    const questions = result.questions.map((question, index) => {
-      const options = Array.isArray(question.options) && question.options.length
-        ? `<ol class="result-options" type="A">${question.options.map((option) => `<li>${escapeHtml(option)}</li>`).join("")}</ol>`
-        : "";
-      const evidence = question.evidence_excerpt ? `<p><strong>Lecture evidence:</strong> ${escapeHtml(question.evidence_excerpt)}</p>` : "";
-      const references = [...(question.source_refs || []), ...(question.source_sections || [])];
-      const citation = references.length ? `<p class="result-muted">Source: ${escapeHtml(references.join(" · "))}</p>` : "";
-      return `<article class="result-item"><div class="result-labels"><span>Question ${index + 1}</span><small>${escapeHtml(label(question.type || "question"))} · ${escapeHtml(label(question.bloom || "general"))}</small></div><h4>${escapeHtml(question.prompt || question.question)}</h4>${citation}${options}<details><summary>Show answer and rationale</summary><p><strong>Answer:</strong> ${escapeHtml(question.answer)}</p><p>${escapeHtml(question.rationale)}</p>${evidence}</details></article>`;
-    }).join("");
-    return `${heading}<div class="result-content">${notice}<p class="result-intro">${result.questions.length}${result.requested_count ? ` of ${result.requested_count}` : ""} question${result.questions.length === 1 ? "" : "s"} generated${result.grounded === false ? " without lecture evidence" : " from the available material"}. Review the answer, explanation and lecture evidence for each question.</p>${questions || '<p class="muted">No grounded questions could be generated. Attach relevant lecture material and retry.</p>'}</div>`;
-  }
-  if (slug === "slide-summarizer") {
-    const sourceEvidence = (citation) => citation?.evidence_excerpt
-      ? `<details><summary>Lecture evidence</summary><p>${escapeHtml(citation.evidence_excerpt)}</p><p class="result-muted">Source: ${escapeHtml([citation.source_ref, citation.source_section].filter(Boolean).join(" · "))}</p></details>` : "";
-    const points = Array.isArray(result.key_points) ? `<ul>${result.key_points.map((point, index) => `<li>${escapeHtml(point)}${sourceEvidence((result.key_point_sources || []).find((citation) => citation.point_index === index))}</li>`).join("")}</ul>` : "";
-    const cards = Array.isArray(result.study_cards) ? result.study_cards.map((card) => `<article class="result-item"><h4>${escapeHtml(card.question || card.front)}</h4><p>${escapeHtml(card.answer || card.back)}</p>${sourceEvidence(card)}</article>`).join("") : "";
-    const sources = (result.sources || []).length ? `<p class="result-source-summary"><strong>Lectures used:</strong> ${escapeHtml(result.sources.join(" · "))}. Expand key-point evidence to check the supporting passage.</p>` : "";
-    return `${heading}<div class="result-content">${note(result.notice)}<section class="result-primary"><h4>Summary</h4><p>${escapeHtml(result.summary || "No reliable summary was produced.")}</p></section>${sources}${points ? `<section class="result-secondary"><h4>Key points</h4>${points}</section>` : ""}${cards ? `<details class="result-expand"><summary>Study cards (${result.study_cards.length})</summary><div class="result-expand-body">${cards}</div></details>` : ""}</div>`;
-  }
-  if (slug === "automated-grader") {
-    const rubric = Array.isArray(result.rubric_results) ? result.rubric_results.map((item) => `<article class="result-item"><div class="result-labels"><span>${escapeHtml(item.name || item.criterion)}</span><small>${escapeHtml(item.awarded_points)} / ${escapeHtml(item.max_points)}</small></div><p>${escapeHtml(item.feedback || item.evidence)}</p></article>`).join("") : "";
-    return `${heading}<div class="result-content"><p class="review-notice">AI pre-score only. A teacher must verify the answer against the rubric before publishing a grade.</p><div class="grade-score"><strong>${escapeHtml(result.score)}</strong><span>/ ${escapeHtml(result.max_score)} proposed points</span></div><p>${escapeHtml(result.feedback)}</p>${rubric ? `<details class="result-expand"><summary>Rubric evidence (${result.rubric_results.length})</summary><div class="result-expand-body">${rubric}</div></details>` : ""}</div>`;
-  }
-  if (slug === "plagiarism-detector" && result.model_version) {
-    const aiValue = result.ai_likelihood === null || result.ai_likelihood === undefined ? "Not assessed" : `${Math.round(result.ai_likelihood * 100)}%`;
-    const matches = Array.isArray(result.matches) ? result.matches.map((match) => `<article class="result-item originality-match"><div class="result-labels"><span>${escapeHtml(match.source_name)}</span><small>${Math.round(match.similarity * 100)}% · ${escapeHtml(label(match.method))}</small></div><p><strong>Submission:</strong> ${escapeHtml(match.submission_excerpt)}</p><p><strong>Source:</strong> ${escapeHtml(match.source_excerpt)}</p></article>`).join("") : "";
-    const hasSources = Number(result.reference_count) > 0;
-    return `${heading}<div class="result-content">${!hasSources ? note("No comparison sources were available. Similarity cannot be assessed; add reference documents.") : ""}<div class="originality-metrics"><article><small>Matched against sources</small><strong>${hasSources ? `${escapeHtml(result.matched_text_percent)}%` : "Not assessed"}</strong></article><article><small>AI writing signal</small><strong>${escapeHtml(aiValue)}</strong></article><article><small>Sources checked</small><strong>${escapeHtml(result.reference_count)}</strong></article></div><p class="review-notice">Screening evidence only, not proof of plagiarism or AI authorship. Teacher review is required.</p>${result.notice ? `<p class="result-muted">${escapeHtml(result.notice)}</p>` : ""}${matches ? `<details class="result-expand"><summary>Matched passages (${result.matches.length})</summary><div class="result-expand-body">${matches}</div></details>` : hasSources ? '<p class="muted">No strong passage matches were found in the available references.</p>' : ""}</div>`;
-  }
-  if (slug === "path-recommender") {
-    const items = (result.recommendations || []).map((item) => `<article class="result-item"><div class="result-labels"><span>#${item.rank} ${escapeHtml(item.concept)}</span><small>${Math.round(item.current_mastery * 100)}% mastery · ${item.estimated_minutes} min</small></div><p>${escapeHtml(item.rationale)}</p></article>`).join("");
-    return `${heading}<div class="result-content">${note(result.notice)}${items || '<p>No course concepts or learning evidence are available yet. Upload lecture material and complete a practice activity first.</p>'}</div>`;
-  }
-  if (slug === "tutoring-chatbot") {
-    const hints = (result.hints || []).map((hint) => `<li>${escapeHtml(hint)}</li>`).join("");
-    const passages = (result.retrieved_passages || []).map((passage) => `<article class="result-item"><strong>${escapeHtml(passage.source_name)}</strong><p>${escapeHtml(passage.excerpt)}</p></article>`).join("");
-    return `${heading}<div class="result-content">${result.grounded === false ? note("No supporting course passage was found. This is not a verified answer.") : ""}<section class="result-primary"><h4>${result.grounded === false ? "Response" : "Course-supported response"}</h4><p>${escapeHtml(result.answer)}</p></section>${hints ? `<details class="result-expand"><summary>Study hints</summary><ul>${hints}</ul></details>` : ""}${result.follow_up_question ? `<p class="result-next"><strong>Try next:</strong> ${escapeHtml(result.follow_up_question)}</p>` : ""}${passages ? `<details class="result-expand"><summary>Lecture evidence (${result.retrieved_passages.length})</summary><div class="result-expand-body">${passages}</div></details>` : ""}${result.notice ? `<p class="result-muted">${escapeHtml(result.notice)}</p>` : ""}</div>`;
-  }
-  if (slug === "adaptive-difficulty") {
-    const next = result.next_item ? `<article class="result-item"><h4>Next activity</h4><p>${escapeHtml(result.next_item.prompt || result.next_item.item_id)}</p><small>Rasch difficulty ${Number(result.next_item.difficulty).toFixed(2)} · expected success ${Math.round(result.expected_success_probability * 100)}%</small></article>` : "";
-    const assessed = Number(result.response_count) > 0;
-    return `${heading}<div class="result-content">${!assessed ? note("Not assessed yet. Complete a published practice activity to estimate mastery.") : ""}<div class="originality-metrics"><article><small>Mastery estimate</small><strong>${assessed ? `${Math.round(result.mastery_probability * 100)}%` : "Not assessed"}</strong></article><article><small>Responses</small><strong>${escapeHtml(result.response_count || 0)}</strong></article><article><small>Next activity</small><strong>${result.next_item ? "Available" : "Not available"}</strong></article></div>${next}${result.notice ? `<p class="result-muted">${escapeHtml(result.notice)}</p>` : ""}</div>`;
-  }
-  if (slug === "engagement-detector") {
-    return `${heading}<div class="result-content"><p class="review-notice">A study-session reflection, not a diagnosis or a measure of ability.</p><div class="originality-metrics"><article><small>Observed engagement</small><strong>${Math.round(result.engagement_index * 100)}%</strong></article><article><small>Signal</small><strong>${escapeHtml(label(result.status))}</strong></article><article><small>Confidence</small><strong>${Math.round(result.confidence * 100)}%</strong></article></div>${result.notice ? `<p class="result-muted">${escapeHtml(result.notice)}</p>` : ""}<details class="result-expand"><summary>How this was estimated</summary><p>Signals: ${escapeHtml((result.signals_used || []).join(", ") || "none")} · image retained: no</p></details></div>`;
-  }
-  return `${heading}<div class="result-content">${note(result.notice || "This result is not available in a readable format. Please try again or contact the course administrator.")}</div>`;
-}
 
 function renderToolAttachments() {
   const files = [...$("#toolFiles").files];
@@ -479,7 +343,7 @@ function renderAssistantMessage(message) {
   const kind = message.role === "user" ? "You" : "IALP";
   const combined = Array.isArray(message.result?.outputs);
   const used = message.tool ? `<span class="assistant-tool-used">${combined ? "Summary + Quiz" : escapeHtml(label(message.tool))}${message.source && !combined ? ` · ${escapeHtml(message.source)}` : ""}</span>` : "";
-  const visualNotes = (message.result?.visual_documents || []).filter((item) => item.visual_status && item.visual_status !== "not_needed").map((item) => `<p class="${item.visual_status === "complete" ? "result-note" : "result-warning"}">${escapeHtml(item.name)}: ${escapeHtml(item.visual_detail || item.visual_status)}</p>`).join("");
+  const visualNotes = (message.result?.attachment_notice ? `<p class="result-note">${escapeHtml(message.result.attachment_notice)}</p>` : "") + (message.result?.visual_documents || []).filter((item) => item.visual_status && item.visual_status !== "not_needed").map((item) => `<details class="result-evidence"><summary>${escapeHtml(item.name)} · image reading ${escapeHtml(item.visual_status)}</summary><p>${escapeHtml(item.visual_detail || item.visual_status)}</p></details>`).join("");
   const result = combined
     ? `<div class="assistant-result assistant-combined">${visualNotes}${message.result.outputs.map((item) => `<section class="assistant-combined-output" aria-label="${escapeHtml(label(item.tool))} result"><h4>${escapeHtml(label(item.tool))}</h4>${renderToolResult(item.tool, item.result, item.source)}</section>`).join("")}${(message.result.errors || []).map((item) => `<p class="result-warning"><strong>${escapeHtml(label(item.tool))}:</strong> ${escapeHtml(item.message)}</p>`).join("")}</div>`
     : message.result && message.tool ? `<div class="assistant-result">${visualNotes}${renderToolResult(message.tool, message.result, message.source || "local")}</div>` : "";
@@ -776,7 +640,7 @@ async function loadPeople() {
   state.people = people;
   $("#peopleTable").innerHTML = state.people.map((person) => `<tr><td><div class="person-cell"><span class="avatar">${escapeHtml(initials(person.full_name))}</span><div><strong>${escapeHtml(person.full_name)}</strong><br><small class="muted">${escapeHtml(person.email)}${person.username ? ` · ${escapeHtml(person.username)}` : ""}</small></div></div></td><td><span class="role-pill">${escapeHtml(person.role)}</span></td><td class="${person.is_active ? "status-active" : "muted"}">${person.is_active ? "● Active" : "○ Disabled"}</td><td>${person.role === "admin" ? "Site administration" : person.role === "teacher" ? "Assigned units" : person.role === "advisor" ? "Assigned students" : "Enrolled units"}</td></tr>`).join("");
   const students = state.people.filter((person) => person.role === "student" && person.is_active);
-  const advisors = state.people.filter((person) => person.role === "advisor" && person.is_active);
+  const advisors = state.people.filter((person) => person.can_advise && person.is_active);
   $("#advisorSelect").innerHTML = advisors.length
     ? advisors.map((advisor) => `<option value="${advisor.id}">${escapeHtml(advisor.full_name)} · ${escapeHtml(advisor.email)}</option>`).join("")
     : '<option value="">No active advisor accounts</option>';
@@ -784,7 +648,7 @@ async function loadPeople() {
     ? students.map((student) => `<option value="${student.id}">${escapeHtml(student.full_name)} · ${escapeHtml(student.email)}</option>`).join("")
     : '<option value="">No active student accounts</option>';
   const hint = $("#advisorAssignmentHint");
-  hint.textContent = !advisors.length ? "Create an active person with the Academic advisor role first." : !students.length ? "Create an active student first." : "Choose one advisor and one student.";
+  hint.textContent = !advisors.length ? "Create a lecturer with advising permission first." : !students.length ? "Create an active student first." : "Choose a lecturer with advising permission and a student.";
   $("#advisorForm button[type='submit']").disabled = !advisors.length || !students.length;
 }
 
@@ -880,7 +744,7 @@ async function loadAnalytics() {
     const factors = Array.isArray(student.top_factors) && student.top_factors.length
       ? student.top_factors.slice(0, 2).map((factor) => `<small class="risk-factor">${escapeHtml(factor.label)}: ${factor.direction === "increases_risk" ? "raises" : "reduces"} estimate</small>`).join("")
       : '<small class="muted">No model assessment yet</small>';
-    const action = role === "advisor" ? `<button class="secondary compact" data-assess-risk="${student.student_id}" data-student-name="${escapeHtml(student.name)}">Assess</button>` : '<span class="muted">Restricted</span>';
+    const action = student.can_assess ? `<button class="secondary compact" data-assess-risk="${student.student_id}" data-student-name="${escapeHtml(student.name)}">Assess</button>` : '<span class="muted">Restricted</span>';
     return `<tr><td><strong>${escapeHtml(student.name)}</strong><br><small class="muted">${escapeHtml(student.email)}</small></td><td><span class="role-pill risk-${student.risk_level}">${escapeHtml(student.risk_level)}</span>${student.risk === null ? "" : `<br><small>${Math.round(student.risk * 100)}%</small>`}</td><td>${Math.round(student.engagement * 100)}%</td><td><div class="risk-factors">${factors}</div></td><td>${action}</td></tr>`;
   }).join("");
   const panel = $("#institutionalAnalytics");
@@ -930,6 +794,7 @@ async function navigate(page) {
     analytics: "Student support",
     audit: "Site administration",
     privacy: "Privacy",
+    campus: "Shared campus",
   };
   $$(".page").forEach((element) => element.classList.remove("active"));
   $(`#${page}Page`).classList.add("active");
@@ -945,6 +810,7 @@ async function navigate(page) {
   if (page === "analytics") await loadAnalytics();
   if (page === "audit") await loadAudit();
   if (page === "privacy") await loadPrivacy();
+  if (page === "campus") await window.loadCampus();
 }
 
 $("#loginForm").onsubmit = async (event) => {
@@ -1193,29 +1059,45 @@ $("#assistantForm").onsubmit = async (event) => {
 $("#menuBtn").onclick = () => { const open = $(".sidebar").classList.toggle("open"); $("#menuBtn").setAttribute("aria-expanded", String(open)); };
 document.addEventListener("visibilitychange", () => { if (state.engagementOpenedAt !== null) state.engagementFocusChanges += 1; });
 function stopEngagementCamera() {
+  state.engagementCaptureController?.abort();
+  state.engagementCaptureController = null;
   if (state.engagementStream) state.engagementStream.getTracks().forEach((track) => track.stop());
   state.engagementStream = null;
 }
 $$("[data-close-dialog]").forEach((button) => {
   button.onclick = () => { stopEngagementCamera(); button.closest("dialog").close(); };
 });
+$("#toolDialog").addEventListener("cancel", stopEngagementCamera);
+$("#toolDialog").addEventListener("close", stopEngagementCamera);
+$("#includeSnapshot").addEventListener("change", () => {
+  if (!$("#includeSnapshot").checked) stopEngagementCamera();
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) stopEngagementCamera();
+});
+window.addEventListener("pagehide", stopEngagementCamera);
 
 async function engagementFrames() {
   if (!$("#includeSnapshot").checked) return null;
-  state.engagementStream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 }, audio: false });
-  const video = $("#engagementVideo");
-  video.srcObject = state.engagementStream;
-  await new Promise((resolve) => { video.onloadeddata = resolve; });
-  const canvas = $("#engagementCanvas");
-  const context = canvas.getContext("2d");
-  const frames = [];
-  for (let index = 0; index < 8; index += 1) {
-    context.drawImage(video, 0, 0, 320, 240);
-    frames.push(canvas.toDataURL("image/jpeg", 0.72));
-    if (index < 7) await new Promise((resolve) => setTimeout(resolve, 110));
+  const controller = new AbortController();
+  state.engagementCaptureController = controller;
+  $("#engagementCaptureStatus").textContent = "Waiting for camera permission…";
+  try {
+    const captured = await window.IALPEngagementCapture.capture({
+      video: $("#engagementVideo"), canvas: $("#engagementCanvas"), signal: controller.signal,
+      onProgress: ({ captured, total, remainingSeconds }) => {
+        $("#engagementCaptureStatus").textContent = `Camera sample ${captured}/${total} · ${remainingSeconds}s remaining`;
+      },
+    });
+    if (controller.signal.aborted) throw new DOMException("Camera capture cancelled", "AbortError");
+    $("#engagementCaptureStatus").textContent = "Camera sample complete. Camera stopped; analyzing…";
+    return captured;
+  } catch (error) {
+    $("#engagementCaptureStatus").textContent = error.name === "AbortError" ? "Camera sample cancelled. Nothing was submitted." : "Camera sample failed. Retry or uncheck camera sampling.";
+    throw error;
+  } finally {
+    if (state.engagementCaptureController === controller) state.engagementCaptureController = null;
   }
-  stopEngagementCamera();
-  return frames;
 }
 
 $("#toolForm").onsubmit = async (event) => {
@@ -1237,7 +1119,11 @@ $("#toolForm").onsubmit = async (event) => {
     };
     if (state.activeTool.slug === "engagement-detector") {
       payload.signals = { active_seconds: Math.max(1, (performance.now() - state.engagementOpenedAt) / 1000), idle_seconds: 0, focus_changes: state.engagementFocusChanges };
-      try { payload.image_frames_base64 = await engagementFrames(); } catch { toast("Camera unavailable; using consented behavioral signals only"); }
+      const captured = await engagementFrames();
+      if (captured) {
+        payload.image_frames_base64 = captured.frames;
+        payload.image_frame_timestamps_ms = captured.timestampsMs;
+      }
     }
     const files = [...$("#toolFiles").files];
     let data;
@@ -1257,11 +1143,12 @@ $("#toolForm").onsubmit = async (event) => {
     }
     const visualNotes = (data.attachments || []).filter((item) => item.visual_status && item.visual_status !== "not_needed").map((item) => `<p class="${item.visual_status === "complete" ? "result-note" : "result-warning"}">${escapeHtml(item.name)}: ${escapeHtml(item.visual_detail || item.visual_status)}</p>`).join("");
     $("#toolResult").innerHTML = visualNotes + renderToolResult(state.activeTool.slug, data.result, data.source);
+    if (state.activeTool.slug === "engagement-detector") $("#engagementCaptureStatus").textContent = "Check complete. Camera images were not retained.";
     $("#toolResult").classList.remove("hidden");
     $("#toolResult").scrollIntoView({ block: "nearest" });
     toast(`${state.activeTool.name} contract completed in ${data.source} mode`);
     await loadOverview();
-  } catch (error) { toast(error.message, true); } finally { stopEngagementCamera(); button.disabled = false; button.innerHTML = phaseOne ? 'Generate output <span>✦</span>' : originality ? 'Check originality <span>✦</span>' : 'Run module <span>✦</span>'; }
+  } catch (error) { if (error.name !== "AbortError") toast(error.message, true); } finally { stopEngagementCamera(); button.disabled = false; button.innerHTML = phaseOne ? 'Generate output <span>✦</span>' : originality ? 'Check originality <span>✦</span>' : 'Run module <span>✦</span>'; }
 };
 $("#toolFiles").onchange = renderToolAttachments;
 
@@ -1295,8 +1182,8 @@ $("#activityForm").onsubmit = async (event) => {
 $("#addUserBtn").onclick = () => $("#userDialog").showModal();
 $("#assignAdvisorBtn").onclick = async () => {
   await loadPeople();
-  const advisors = state.people.filter((person) => person.role === "advisor" && person.is_active);
-  if (!advisors.length) toast("No advisor exists yet. Create a person with the Academic advisor role.", true);
+  const advisors = state.people.filter((person) => person.can_advise && person.is_active);
+  if (!advisors.length) toast("Create a lecturer with advising permission first.", true);
   $("#advisorDialog").showModal();
 };
 $("#advisorForm").onsubmit = async (event) => {
@@ -1330,7 +1217,7 @@ $("#riskForm").onsubmit = async (event) => {
 $("#userForm").onsubmit = async (event) => {
   event.preventDefault();
   try {
-    await api("/api/users", { method: "POST", body: JSON.stringify({ full_name: $("#newName").value, email: $("#newEmail").value, username: $("#newUsername").value.trim() || null, password: $("#newPassword").value, role: $("#newRole").value }) });
+    await api("/api/users", { method: "POST", body: JSON.stringify({ full_name: $("#newName").value, email: $("#newEmail").value, username: $("#newUsername").value.trim() || null, password: $("#newPassword").value, role: $("#newRole").value, is_advisor: $("#newRole").value === "teacher" && $("#newAdvising").checked }) });
     $("#userDialog").close();
     event.target.reset();
     toast("Account created");
@@ -1384,116 +1271,13 @@ $("#enrollmentForm").onsubmit = async (event) => {
 };
 
 $("#consentToggle").onchange = async (event) => {
+  if (!event.target.checked) stopEngagementCamera();
   try {
     await api(`/api/dashboard/engagement-consent?enabled=${event.target.checked}`, { method: "PUT" });
     toast(event.target.checked ? "Engagement consent enabled" : "Engagement consent withdrawn");
   } catch (error) { event.target.checked = !event.target.checked; toast(error.message, true); }
 };
 
-function updateLLMOptions() {
-  const ollama = $("#llmProvider").value === "ollama";
-  const gemini = $("#llmProvider").value === "gemini";
-  const locked = llmSettingsLocked && !geminiCanManage;
-  $("#configureGeminiBtn").classList.toggle("hidden", !geminiCanManage);
-  $("#llmOwnerHint").textContent = geminiCanManage
-    ? "You are the private owner. Choose a local model or Configure Gemini API. Switching to local pauses Gemini for all accounts; your API key is kept encrypted. Your local text model applies to your tools, and lecture images use the local vision model. Saving Gemini re-enables text and vision for all accounts."
-    : "Gemini API keys are managed by the private owner account, not the demo Admin. Sign out and sign in with your private owner login to configure Gemini. Local presets remain fixed for this account.";
-  $("#geminiOptions").classList.toggle("hidden", !gemini);
-  $("#geminiAdminOptions").classList.toggle("hidden", !geminiCanManage);
-  $("#ollamaOptions").classList.toggle("hidden", !ollama);
-  $("#qwenModelHint").classList.toggle("hidden", ollama || gemini);
-  $("#llmProvider").disabled = !geminiCanManage && (geminiEnabled || locked);
-  $("#llmModel").disabled = !ollama || locked;
-  $("#llmModel").required = ollama && !locked;
-  $("#refreshLLMModels").disabled = locked;
-  $("#saveLLMSettings").disabled = gemini ? !geminiCanManage : locked;
-  $("#saveLLMSettings").textContent = gemini ? "Save Gemini for all accounts" : geminiCanManage && geminiEnabled ? "Use local model (pause Gemini)" : "Apply to all my LLM tools";
-}
-
-async function refreshLLMModels(selected = "") {
-  const button = $("#refreshLLMModels");
-  button.disabled = true;
-  $("#llmSettingsStatus").textContent = "Connecting to Ollama...";
-  try {
-    const { models } = await api("/api/llm/models");
-    $("#llmModel").innerHTML = models.map((model) => `<option value="${escapeHtml(model)}">${escapeHtml(model)}</option>`).join("");
-    if (models.includes(selected)) $("#llmModel").value = selected;
-    $("#llmSettingsStatus").textContent = models.length ? "" : "No models found. Download a text/chat model in Ollama, then refresh.";
-  } catch (error) {
-    $("#llmModel").innerHTML = "";
-    $("#llmSettingsStatus").textContent = error.message;
-  } finally { button.disabled = llmSettingsLocked && !geminiCanManage; }
-}
-
-$("#llmSettingsBtn").onclick = async () => {
-  $("#llmSettingsStatus").textContent = "";
-  $("#llmSettingsDialog").showModal();
-  try {
-    const [settings, cloud] = await Promise.all([api("/api/llm/settings"), api("/api/llm/cloud-settings")]);
-    geminiCanManage = cloud.can_manage;
-    geminiEnabled = cloud.enabled;
-    $("#geminiTextModel").value = cloud.text_model;
-    $("#geminiVisionModel").value = cloud.vision_model;
-    $("#geminiApiKey").value = "";
-    $("#geminiKeyStatus").textContent = cloud.key_configured ? "A server-side Gemini key is configured." : "No Gemini key is configured yet. The private administrator can add one here.";
-    llmSettingsLocked = Boolean(settings.locked);
-    $("#llmProvider").value = settings.provider;
-    updateLLMOptions();
-    if (settings.provider === "ollama") await refreshLLMModels(settings.model);
-    if (llmSettingsLocked && !geminiCanManage && settings.provider === "ollama") {
-      if (![...$("#llmModel").options].some((option) => option.value === settings.model)) {
-        $("#llmModel").add(new Option(settings.model, settings.model));
-      }
-      $("#llmModel").value = settings.model;
-      const connectionMessage = $("#llmSettingsStatus").textContent;
-      $("#llmSettingsStatus").textContent = `Fixed local model: ${settings.model}. ${connectionMessage}`.trim();
-    }
-  } catch (error) { $("#llmSettingsStatus").textContent = error.message; }
-};
-$("#llmProvider").onchange = async () => {
-  $("#llmSettingsStatus").textContent = "";
-  updateLLMOptions();
-  if ($("#llmProvider").value === "ollama") await refreshLLMModels();
-};
-$("#configureGeminiBtn").onclick = () => {
-  if (!geminiCanManage) return;
-  $("#llmProvider").value = "gemini";
-  $("#llmSettingsStatus").textContent = "";
-  updateLLMOptions();
-};
-$("#llmSettingsDialog").addEventListener("close", () => { $("#geminiApiKey").value = ""; });
-$("#refreshLLMModels").onclick = () => refreshLLMModels($("#llmModel").value);
-$("#testGeminiSettings").onclick = async () => {
-  const button = $("#testGeminiSettings");
-  button.disabled = true;
-  try { const result = await api("/api/llm/cloud-settings/test", {method: "POST"}); $("#llmSettingsStatus").textContent = result.notice; }
-  catch (error) { $("#llmSettingsStatus").textContent = error.message; }
-  finally { button.disabled = !geminiCanManage; }
-};
-$("#llmSettingsForm").onsubmit = async (event) => {
-  event.preventDefault();
-  const button = $("#saveLLMSettings");
-  button.disabled = true;
-  try {
-    if ($("#llmProvider").value === "gemini") {
-      const input = {text_model: $("#geminiTextModel").value.trim(), vision_model: $("#geminiVisionModel").value.trim()};
-      if ($("#geminiApiKey").value.trim()) input.api_key = $("#geminiApiKey").value.trim();
-      try { const cloud = await api("/api/llm/cloud-settings", {method: "PUT", body: JSON.stringify(input)}); geminiEnabled = cloud.enabled; }
-      finally { $("#geminiApiKey").value = ""; }
-      $("#llmSettingsDialog").close();
-      toast("Gemini now powers text and vision for all accounts");
-      return;
-    }
-    const selection = { provider: $("#llmProvider").value, model: $("#llmProvider").value === "ollama" ? $("#llmModel").value : "" };
-    if (selection.provider === "ollama" && !selection.model) throw new Error("Choose an installed Ollama model first.");
-    const saved = await api("/api/llm/settings", { method: "PUT", body: JSON.stringify(selection) });
-    llmSettingsLocked = Boolean(saved.locked);
-    if (geminiCanManage) geminiEnabled = false;
-    $("#llmSettingsDialog").close();
-    toast(`Using ${selection.provider === "ollama" ? selection.model : "Qwen"} for all your LLM tools${geminiCanManage ? "; Gemini paused and saved key retained" : ""}`);
-  } catch (error) { $("#llmSettingsStatus").textContent = error.message; }
-  finally { updateLLMOptions(); }
-};
 
 async function pollStartup() {
   try {

@@ -4,8 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
+from ..access import require_course_management, visible_course_ids
 from ..dependencies import CurrentUser, DB, require_roles
-from ..models import AdvisorAssignment, AuditLog, Course, Enrollment, Role, StudentProfile, User
+from ..models import AuditLog, Course, Enrollment, Role, StudentProfile, User
 from ..schemas import CourseCreate, CourseUpdate, EnrollmentCreate
 
 
@@ -25,18 +26,8 @@ def list_courses(user: CurrentUser, db: DB):
         .group_by(Course.id)
         .order_by(Course.code)
     )
-    if user.role == Role.TEACHER:
-        query = query.where(Course.teacher_id == user.id)
-    elif user.role == Role.STUDENT:
-        accessible = select(Enrollment.course_id).where(Enrollment.student_id == user.id)
-        query = query.where(Course.id.in_(accessible))
-    elif user.role == Role.ADVISOR:
-        accessible = (
-            select(Enrollment.course_id)
-            .join(AdvisorAssignment, AdvisorAssignment.student_id == Enrollment.student_id)
-            .where(AdvisorAssignment.advisor_id == user.id)
-        )
-        query = query.where(Course.id.in_(accessible))
+    if user.role != Role.ADMIN:
+        query = query.where(Course.id.in_(visible_course_ids(user)))
     return [course_out(course, int(student_count)) for course, student_count in db.execute(query)]
 
 
@@ -59,11 +50,7 @@ def create_course(payload: CourseCreate, db: DB, actor: User = Depends(require_r
 
 @router.get("/{course_id}/enrollment-candidate")
 def enrollment_candidate(course_id: int, email: str, db: DB, actor: User = Depends(require_roles(Role.ADMIN, Role.TEACHER))):
-    course = db.get(Course, course_id)
-    if not course:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Course not found")
-    if actor.role == Role.TEACHER and course.teacher_id != actor.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "You can manage your courses only")
+    require_course_management(course_id, actor, db)
     normalized = email.strip().lower()
     if not normalized or len(normalized) > 255:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Enter a valid student email")
@@ -80,8 +67,7 @@ def enroll_student(course_id: int, payload: EnrollmentCreate, db: DB, actor: Use
     student = db.get(User, payload.student_id)
     if not course or not student or student.role != Role.STUDENT or not student.is_active:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Course or student not found")
-    if actor.role == Role.TEACHER and course.teacher_id != actor.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "You can manage your courses only")
+    require_course_management(course_id, actor, db)
     if db.scalar(select(Enrollment).where(Enrollment.course_id == course_id, Enrollment.student_id == student.id)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Student is already enrolled")
     db.add(Enrollment(course_id=course_id, student_id=student.id))
@@ -94,22 +80,14 @@ def enroll_student(course_id: int, payload: EnrollmentCreate, db: DB, actor: Use
 
 @router.get("/{course_id}/students")
 def list_students(course_id: int, db: DB, actor: User = Depends(require_roles(Role.ADMIN, Role.TEACHER))):
-    course = db.get(Course, course_id)
-    if not course:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Course not found")
-    if actor.role == Role.TEACHER and course.teacher_id != actor.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "You can manage your courses only")
+    require_course_management(course_id, actor, db)
     students = db.scalars(select(User).join(Enrollment, Enrollment.student_id == User.id).where(Enrollment.course_id == course_id).order_by(User.full_name))
     return [{"id": student.id, "full_name": student.full_name, "email": student.email, "is_active": student.is_active} for student in students]
 
 
 @router.delete("/{course_id}/students/{student_id}", status_code=204)
 def remove_student(course_id: int, student_id: int, db: DB, actor: User = Depends(require_roles(Role.ADMIN, Role.TEACHER))):
-    course = db.get(Course, course_id)
-    if not course:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Course not found")
-    if actor.role == Role.TEACHER and course.teacher_id != actor.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "You can manage your courses only")
+    require_course_management(course_id, actor, db)
     enrollment = db.scalar(select(Enrollment).where(Enrollment.course_id == course_id, Enrollment.student_id == student_id))
     if not enrollment:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Enrollment not found")
@@ -120,11 +98,7 @@ def remove_student(course_id: int, student_id: int, db: DB, actor: User = Depend
 
 @router.patch("/{course_id}")
 def update_course(course_id: int, payload: CourseUpdate, db: DB, actor: User = Depends(require_roles(Role.ADMIN, Role.TEACHER))):
-    course = db.get(Course, course_id)
-    if not course:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Course not found")
-    if actor.role == Role.TEACHER and course.teacher_id != actor.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "You can manage your courses only")
+    course = require_course_management(course_id, actor, db)
     changes = payload.model_dump(exclude_unset=True)
     for field, value in changes.items():
         setattr(course, field, value.strip() if isinstance(value, str) else value)

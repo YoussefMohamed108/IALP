@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -52,7 +53,8 @@ def label_rows(split: str) -> list[tuple[str, tuple[int, int, int, int]]]:
 
 
 def usable_rows(split: str, maximum: int | None, seed: int) -> list[tuple[str, Path, tuple[int, int, int, int]]]:
-    videos = {path.name: path for path in (DATA_ROOT / "DataSet" / split).rglob("*.avi")}
+    videos = {path.name: path for path in (DATA_ROOT / "DataSet" / split).rglob("*")
+              if path.is_file() and path.suffix.lower() in {".avi", ".mp4"}}
     rows = [(clip_id, videos[clip_id], target) for clip_id, target in label_rows(split) if clip_id in videos]
     if maximum and len(rows) > maximum:
         randomizer = random.Random(seed)
@@ -91,6 +93,12 @@ def clip_frames(path: Path, frames: int, size: int) -> np.ndarray | None:
         capture.release()
 
 
+def cache_fingerprint(rows) -> str:
+    """Inventory/label signature prevents silent reuse of AVI-only caches."""
+    inventory=[(clip_id,target,path.stat().st_size,path.stat().st_mtime_ns) for clip_id,path,target in rows]
+    return hashlib.sha256(json.dumps(inventory).encode()).hexdigest()[:16]
+
+
 def normalize(images: np.ndarray, device: torch.device) -> torch.Tensor:
     tensor = torch.from_numpy(images).permute(0, 1, 4, 2, 3).float().div_(255)
     mean = torch.tensor(IMAGE_MEAN).view(1, 1, 3, 1, 1)
@@ -101,9 +109,9 @@ def normalize(images: np.ndarray, device: torch.device) -> torch.Tensor:
 def raw_cache(split: str, maximum: int | None, seed: int) -> tuple[Path, np.ndarray, np.ndarray]:
     """Build a memory-mapped uint8 clip cache for end-to-end fine-tuning."""
     suffix = str(maximum) if maximum else "all"
-    frames_path = CACHE_DIR / f"{split.lower()}-raw-v2-{suffix}-{TEMPORAL_FRAMES}x{TEMPORAL_IMAGE_SIZE}.npy"
-    index_path = frames_path.with_suffix(".json")
     rows = usable_rows(split, maximum, seed)
+    frames_path = CACHE_DIR / f"{split.lower()}-raw-v3-{suffix}-{TEMPORAL_FRAMES}x{TEMPORAL_IMAGE_SIZE}-{cache_fingerprint(rows)}.npy"
+    index_path = frames_path.with_suffix(".json")
     if frames_path.is_file() and index_path.is_file():
         index = json.loads(index_path.read_text(encoding="utf-8"))
         labels = np.asarray(index["labels"], dtype=np.int64)
@@ -189,11 +197,11 @@ def extract_features(
     decode_batch: int,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     suffix = str(maximum) if maximum else "all"
-    cache = CACHE_DIR / f"{split.lower()}-temporal-v2-{suffix}-{TEMPORAL_FRAMES}x{TEMPORAL_IMAGE_SIZE}.npz"
+    rows = usable_rows(split, maximum, seed)
+    cache = CACHE_DIR / f"{split.lower()}-temporal-v3-{suffix}-{TEMPORAL_FRAMES}x{TEMPORAL_IMAGE_SIZE}-{cache_fingerprint(rows)}.npz"
     if cache.is_file():
         stored = np.load(cache)
         return stored["features"], stored["labels"], stored["clip_ids"]
-    rows = usable_rows(split, maximum, seed)
     feature_batches: list[np.ndarray] = []
     target_batches: list[np.ndarray] = []
     identifier_batches: list[str] = []

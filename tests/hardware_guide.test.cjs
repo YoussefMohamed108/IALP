@@ -1,0 +1,13 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const file = 'app/static/project-guide.js';
+assert.ok(fs.existsSync(file), 'hardware recommendation guide exists');
+const {recommend} = require('../app/static/project-guide.js');
+assert.equal(recommend({ram:16,vram:8,disk:40,gpu:'nvidia',goal:'balanced'}).model, 'qwen3.5:4b');
+assert.equal(recommend({ram:32,vram:12,disk:50,gpu:'nvidia',goal:'quality'}).model, 'qwen3.5:9b');
+assert.equal(recommend({ram:32,vram:24,disk:50,gpu:'nvidia',goal:'speed'}).model, 'qwen3.5:4b');
+assert.equal(recommend({ram:8,vram:0,disk:10,gpu:'none',goal:'balanced'}).model, null);
+assert.equal(recommend({ram:16,vram:0,disk:30,gpu:'none',goal:'balanced'}).model, 'qwen3.5:2b');
+assert.equal(recommend({ram:16,vram:8,disk:2,gpu:'nvidia',goal:'balanced'}).model, null);
+assert.throws(() => recommend({ram:NaN,vram:8,disk:40,gpu:'nvidia'}));
+console.log('PASS conservative hardware guidance and invalid-input handling');

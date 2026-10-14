@@ -35,6 +35,12 @@ def estimate_ability(request: DifficultyRequest) -> tuple[float, float]:
         theta = max(-4.0, min(4.0, theta + step))
         if abs(step) < 1e-5:
             break
+    # Evaluate uncertainty at the final bounded estimate, not the preceding
+    # Newton iteration (especially important if the ability hits its boundary).
+    information = prior_precision + sum(
+        (probability := _sigmoid(theta - response.difficulty)) * (1 - probability)
+        for response in request.responses
+    )
     return theta, math.sqrt(1.0 / max(information, 1e-8))
 
 
@@ -46,6 +52,11 @@ def adapt(request: DifficultyRequest) -> DifficultyResponse:
     remaining = [item for item in request.candidates if item.item_id not in answered]
     next_item = min(remaining, key=lambda item: (abs(item.difficulty - target_difficulty), item.item_id)) if remaining else None
     expected = _sigmoid(ability - next_item.difficulty) if next_item else None
+    minimum_questions = max(0, math.floor((1 / .3 ** 2 - 1 / request.prior_variance) / .25) + 1)
+    notice = "Difficulty is selected with a one-parameter Rasch model. Learners may still access any published material or assessment."
+    if minimum_questions > 10:
+        notice += (f" With this prior, even perfectly targeted Rasch items require at least {minimum_questions} questions "
+                   "to reach standard error below 0.3; ten questions cannot establish that precision. Actual convergence may take longer.")
     return DifficultyResponse(
         concept=request.concept,
         ability_estimate=round(ability, 6),
@@ -55,7 +66,7 @@ def adapt(request: DifficultyRequest) -> DifficultyResponse:
         expected_success_probability=round(expected, 6) if expected is not None else None,
         converged=standard_error < 0.3 and len(request.responses) >= 10,
         response_count=len(request.responses),
-        notice="Difficulty is selected with a one-parameter Rasch model. Learners may still access any published material or assessment.",
+        notice=notice,
         model_version=MODEL_VERSION,
     )
 

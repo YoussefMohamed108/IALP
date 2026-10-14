@@ -8,7 +8,7 @@ import pytest
 
 
 def test_window_opens_before_slow_ai_warmup_finishes(monkeypatch):
-    previous_models = {name: os.environ.get(name) for name in ("IALP_LOCAL_TEXT_MODEL", "IALP_VISION_MODEL")}
+    previous_models = {name: os.environ.get(name) for name in ("IALP_LOCAL_TEXT_MODEL", "IALP_VISION_MODEL", "IALP_PERSONAL_MODE", "IALP_DEFAULT_TEXT_MODEL", "IALP_AUTO_GPU")}
     release = threading.Event()
     entered = threading.Event()
     finished = threading.Event()

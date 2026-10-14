@@ -3,6 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 from sqlalchemy import func, select
 
+from ..access import visible_course_ids
 from ..dependencies import CurrentUser, DB
 from ..model_gateway import TOOLS
 from ..models import AIJob, AdvisorAssignment, Course, Enrollment, Role, StudentProfile, User, AssistantConversation, ContentDocument, StudyResourceVisit
@@ -13,13 +14,9 @@ router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
 @router.get("/study")
 def study_dashboard(user: CurrentUser, db: DB):
-    courses = select(Course.id).where(Course.is_active.is_(True))
-    if user.role == Role.STUDENT:
-        courses = courses.where(Course.id.in_(select(Enrollment.course_id).where(Enrollment.student_id == user.id)))
-    elif user.role == Role.TEACHER:
-        courses = courses.where(Course.teacher_id == user.id)
-    elif user.role != Role.ADMIN:
+    if user.role not in {Role.ADMIN, Role.STUDENT, Role.TEACHER}:
         return {"recent_lectures": [], "conversations": []}
+    courses = visible_course_ids(user).where(Course.is_active.is_(True))
     rows = db.execute(select(ContentDocument, StudyResourceVisit.visited_at).join(StudyResourceVisit,
         StudyResourceVisit.document_id == ContentDocument.id).where(StudyResourceVisit.user_id == user.id,
         ContentDocument.course_id.in_(courses), ContentDocument.is_visible.is_(True)).order_by(StudyResourceVisit.visited_at.desc()).limit(4)).all()

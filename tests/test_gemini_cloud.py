@@ -37,7 +37,17 @@ def mock_generation(monkeypatch, generated, status=200, finish="STOP"):
     requests = []
     def post(_client, url, **kwargs):
         requests.append((url, kwargs))
-        body = {"candidates": [{"finishReason": finish, "content": {"parts": [{"text": json.dumps(generated)}]}}]}
+        result=generated
+        properties=kwargs["json"].get("generationConfig",{}).get("responseJsonSchema",{}).get("properties",{})
+        if isinstance(generated,dict) and generated.get("questions"):
+            question=generated["questions"][0]
+            if "distractors" in properties:
+                result={"question":question["prompt"],"distractors":[v for v in question["options"] if v!=question["answer"]]}
+            elif "correct_options" in properties:
+                candidate=json.loads(kwargs["json"]["contents"][0]["parts"][0]["text"].split("CANDIDATE_JSON\n")[1])
+                result={"option_reasoning":["Checked against fixture"]*4,"correct_options":[candidate["options"].index(candidate["evidence"])],
+                        "question_answerable":True,"reason":"Only the evidence-backed answer is correct."}
+        body = {"candidates": [{"finishReason": finish, "content": {"parts": [{"text": json.dumps(result)}]}}]}
         return httpx.Response(status, json=body, request=httpx.Request("POST", url))
     monkeypatch.setattr(httpx.Client, "post", post)
     return requests
@@ -66,6 +76,9 @@ def test_all_text_tools_use_gemini_without_local_models(monkeypatch, slug, paylo
     assert requests[0][1]["headers"]["x-goog-api-key"] == SECRET
     assert isinstance(requests[0][1]["json"]["generationConfig"]["responseJsonSchema"], dict)
     assert SECRET not in json.dumps(result)
+    if slug=="quiz-generator":
+        assert len(requests)==2
+        assert result["questions"][0]["answer"]==TEXT
 
 
 @pytest.mark.parametrize("status,finish,generated", [(429, "STOP", {}), (200, "MAX_TOKENS", {}), (200, "STOP", [])])
@@ -120,6 +133,36 @@ def headers(client, role):
     response = client.post("/api/auth/login", json={"email": f"{role}@ialp.local", "password": f"{role.title()}123!"})
     assert response.status_code == 200
     return {"Authorization": "Bearer " + response.json()["token"]}
+
+
+def test_discovery_accepts_unsaved_key_without_persisting_it(client, monkeypatch):
+    def get(_client, url, **kwargs):
+        assert SECRET not in url
+        assert kwargs["headers"]["x-goog-api-key"] == SECRET
+        return httpx.Response(200, json={"models": [{"name": "models/gemini-2.5-flash",
+            "supportedGenerationMethods": ["generateContent"]}]}, request=httpx.Request("GET", url))
+    monkeypatch.setattr(httpx.Client, "get", get)
+    auth = headers(client, "admin")
+    response = client.post("/api/llm/cloud-settings/models", headers=auth, json={"api_key": SECRET})
+    assert response.status_code == 200
+    assert response.json()["models"][0]["id"] == "gemini-2.5-flash"
+    assert SECRET not in response.text
+    with SessionLocal() as db:
+        assert db.get(CloudAISettings, 1) is None
+    assert client.post("/api/llm/cloud-settings/models", headers=headers(client, "student"), json={"api_key": SECRET}).status_code == 403
+
+
+def test_personal_desktop_keys_are_configurable_by_students_and_isolated(client, monkeypatch):
+    monkeypatch.setenv("IALP_PERSONAL_MODE", "1")
+    student = headers(client, "student")
+    saved = client.put("/api/llm/cloud-settings", headers=student, json={"api_key": SECRET,
+        "text_model":"gemini-2.5-flash","vision_provider":"off"})
+    assert saved.status_code == 200
+    assert saved.json()["can_manage"] is True
+    assert client.get("/api/llm/settings", headers=student).json()["provider"] == "gemini"
+    other = headers(client, "teacher")
+    assert client.get("/api/llm/cloud-settings", headers=other).json()["key_configured"] is False
+    assert client.get("/api/llm/settings", headers=other).json()["provider"] == "ollama"
 
 
 def test_key_is_encrypted_rotatable_and_never_serialized(client):
@@ -285,3 +328,78 @@ def test_demo_cannot_take_over_owner_or_create_a_key_manager(client, monkeypatch
     assert client.delete(f"/api/users/{owner_id}", headers=demo).status_code == 403
     assert client.put("/api/llm/cloud-settings", headers=demo, json={"api_key": SECRET}).status_code == 403
     assert not can_manage_gemini(SimpleNamespace(role=Role.ADMIN, email="another-admin@ialp.local"))
+
+
+def mock_ollama_inventory(monkeypatch):
+    original_client = httpx.AsyncClient
+    def handle(request):
+        if request.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": [{"name": "qwen3.5:9b"}, {"name": "text-only:latest"}]})
+        model = json.loads(request.content)["model"]
+        return httpx.Response(200, json={"capabilities": ["completion", "vision"] if model == "qwen3.5:9b" else ["completion"]})
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: original_client(transport=httpx.MockTransport(handle), **kwargs))
+
+
+def test_gemini_text_can_save_independent_local_vision(client, monkeypatch):
+    mock_ollama_inventory(monkeypatch)
+    auth = headers(client, "admin")
+    response = client.put("/api/llm/cloud-settings", headers=auth, json={
+        "api_key": SECRET, "vision_provider": "ollama", "local_vision_model": "qwen3.5:9b"})
+    assert response.status_code == 200
+    assert response.json()["vision_provider"] == "ollama"
+    assert response.json()["local_vision_model"] == "qwen3.5:9b"
+    assert gemini_configuration().enabled
+    assert gemini_configuration().api_key() == SECRET
+    assert client.get("/api/llm/settings", headers=headers(client, "student")).json()["provider"] == "gemini"
+    # Model/key edits from an older client must preserve the separate selection.
+    assert client.put("/api/llm/cloud-settings", headers=auth, json={"api_key": ""}).status_code == 200
+    assert client.get("/api/llm/cloud-settings", headers=auth).json()["vision_provider"] == "ollama"
+
+
+def test_vision_inventory_excludes_text_only_models(client, monkeypatch):
+    mock_ollama_inventory(monkeypatch)
+    response = client.get("/api/llm/vision-models", headers=headers(client, "student"))
+    assert response.status_code == 200
+    assert response.json()["models"] == ["qwen3.5:9b"]
+
+
+@pytest.mark.parametrize("model", ["text-only:latest", "not-installed"])
+def test_invalid_local_vision_does_not_mutate_saved_gemini(client, monkeypatch, model):
+    mock_ollama_inventory(monkeypatch)
+    auth = headers(client, "admin")
+    client.put("/api/llm/cloud-settings", headers=auth, json={"api_key": SECRET})
+    response = client.put("/api/llm/cloud-settings", headers=auth, json={
+        "api_key": SECRET + "replacement", "vision_provider": "ollama", "local_vision_model": model})
+    assert response.status_code == 400
+    assert gemini_configuration().api_key() == SECRET
+    assert client.get("/api/llm/cloud-settings", headers=auth).json()["vision_provider"] == "gemini"
+
+
+def test_local_text_can_keep_gemini_vision(client):
+    auth = headers(client, "admin")
+    client.put("/api/llm/cloud-settings", headers=auth, json={"api_key": SECRET})
+    response = client.put("/api/llm/settings", headers=auth, json={"provider": "qwen", "vision_provider": "gemini"})
+    assert response.status_code == 200
+    assert not gemini_configuration().enabled
+    assert client.get("/api/llm/cloud-settings", headers=auth).json()["vision_provider"] == "gemini"
+
+
+def test_demo_admin_cannot_reroute_vision(client, monkeypatch):
+    import app.cloud_ai as cloud
+    auth = headers(client, "admin")
+    client.put("/api/llm/cloud-settings", headers=auth, json={"api_key": SECRET})
+    monkeypatch.setattr(cloud, "settings", SimpleNamespace(public_mode=True))
+    response = client.put("/api/llm/settings", headers=auth, json={"provider": "qwen", "vision_provider": "ollama", "local_vision_model": "qwen3.5:9b"})
+    assert response.status_code == 403
+    assert gemini_configuration().enabled
+
+
+def test_mixed_mode_key_test_checks_only_gemini_text(client, monkeypatch):
+    mock_ollama_inventory(monkeypatch)
+    auth = headers(client, "admin")
+    client.put("/api/llm/cloud-settings", headers=auth, json={"api_key": SECRET,
+        "text_model": "gemini-text", "vision_model": "gemini-unused", "vision_provider": "ollama", "local_vision_model": "qwen3.5:9b"})
+    checked = []
+    monkeypatch.setattr(GeminiBackend, "check_access", lambda self: checked.append(self.model))
+    assert client.post("/api/llm/cloud-settings/test", headers=auth).status_code == 200
+    assert checked == ["gemini-text"]

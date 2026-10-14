@@ -1,0 +1,4 @@
+# Platform/test tooling plus lightweight scientific contracts; no CUDA download.
+-r requirements.txt
+-r requirements-build.txt
+-r requirements-dropout.txt

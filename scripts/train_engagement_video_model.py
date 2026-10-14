@@ -29,8 +29,13 @@ CANDIDATE_DIR = MODEL_DIR / "video_candidate"
 
 
 class ClipDataset(Dataset):
-    def __init__(self, split: str, aligned_faces: bool) -> None:
-        self.path = CACHE / (f"{split}-faces-yunet-v1-8x112.npy" if aligned_faces else f"{split}-raw-v2-all-8x160.npy")
+    def __init__(self, split: str, aligned_faces: bool, legacy: bool = False) -> None:
+        from scripts.train_engagement_model import usable_rows, cache_fingerprint
+        fingerprint=cache_fingerprint(usable_rows(split.title(),None,42))
+        name=(f"{split}-faces-yunet-v2-8x112-{fingerprint}.npy" if aligned_faces else f"{split}-raw-v3-all-8x160-{fingerprint}.npy")
+        if legacy:
+            name=f"{split}-faces-yunet-v1-8x112.npy" if aligned_faces else f"{split}-raw-v2-all-8x160.npy"
+        self.path = CACHE / name
         index = json.loads(self.path.with_suffix(".json").read_text(encoding="utf-8"))
         self.targets = torch.tensor([row[1] for row in index["labels"]], dtype=torch.long)
         self.clip_ids = index["clip_ids"]
@@ -49,8 +54,8 @@ class ClipDataset(Dataset):
         return torch.from_numpy(np.array(self.clips[index], copy=True)), self.targets[index]
 
 
-def make_loader(split: str, batch_size: int, shuffle: bool, aligned_faces: bool) -> tuple[DataLoader, ClipDataset]:
-    dataset = ClipDataset(split, aligned_faces)
+def make_loader(split: str, batch_size: int, shuffle: bool, aligned_faces: bool, legacy: bool = False) -> tuple[DataLoader, ClipDataset]:
+    dataset = ClipDataset(split, aligned_faces, legacy=legacy)
     return DataLoader(dataset, batch_size=batch_size, shuffle=shuffle, num_workers=0, pin_memory=True), dataset
 
 

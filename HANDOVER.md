@@ -1,8 +1,19 @@
 # IALP developer handover
 
-Updated: **10 October 2026**. Repository: [YoussefMohamed108/IALP](https://github.com/YoussefMohamed108/IALP), branch `main`.
+Updated: **14 October 2026**. Repository: [YoussefMohamed108/IALP](https://github.com/YoussefMohamed108/IALP), branch `main`.
 
-This is the current continuation guide. [PROJECT_HANDOFF_REPORT.md](PROJECT_HANDOFF_REPORT.md) records an earlier implementation stage. Use the code and this guide for current provider/chat/deployment behavior, and the dated specialist documents for their original experiment results. The application is a graduation-project prototype, **not a certified institutional production system**.
+This guide retains older compatibility paths below. For the current desktop/shared-campus release, start with [DESKTOP_SUPABASE_RELEASE.md](docs/DESKTOP_SUPABASE_RELEASE.md) and [the refactoring report](docs/CODE_REFACTORING_2026-10-14.md). [PROJECT_HANDOFF_REPORT.md](PROJECT_HANDOFF_REPORT.md) records an earlier stage. The application is a graduation-project prototype, **not a certified institutional production system**.
+
+## Current continuation notes — 14 October
+
+- Public website: [ialpgrad.vercel.app](https://ialpgrad.vercel.app/), a static project/download/hardware guide with no PC backend rewrite. The older `ialp-seven` address is historical.
+- Desktop: the new release source uses local Ollama or each local account's Gemini key, independently selectable text/vision providers, temporary AI-chat attachments and private local history. Trained specialist runtimes/weights remain separate from the EXE and Git checkout.
+- Supabase: a separate shared-campus workspace uses Administrator, Lecturer and Student; advising is an assigned lecturer permission. Campus records are not yet a full replacement for local AI-course context. Do not claim a completed academic-data migration.
+- Refactor: shared generation/grounding, summary generation, chat routing, course guards and four frontend helper modules now have explicit boundaries. See the refactoring report for import compatibility, source checks, cleanup recovery and unchanged model hashes.
+- Engagement: completed DAiSEE/CMOSE/R3D/VideoMAE/facial-sequence studies and their source are included as research evidence, not as successful replacements. The active model was retained; target accuracy was not reached. Human review and the paired participant uncertainty gate still matter. Read the dated results before running another study.
+- Fresh source setup: install `requirements-test.txt` and Node.js, then run `python scripts/check_source.py` and `python -m pytest tests -q`. Optional training tests skip without the engagement runtime; this is explicit, not a claim that absent runtimes were validated. Full development-machine checks also run with the existing GPU environment.
+- Latest local review EXE: `dist-refactored/IALP.exe`, SHA-256 `4b8d711a2353a9dd46f913ac51f261b719f5e0561bbf925ac550a0cfeac5be06`. EXEs, datasets, credentials and checkpoints are intentionally not Git-tracked.
+- The PC-tunnel website, private-owner browser settings and four-role descriptions below describe earlier compatibility modes. Follow the current release notes rather than redeploying those over the static guide.
 
 ## 1. What the next developer inherits
 
@@ -10,7 +21,7 @@ The platform and nine AI workflows are implemented. The most recent work added a
 
 The immediate objective is to reproduce this state on the collaborator's machine, review the remaining quality/security gates, and continue development without losing the existing private data or encrypted API configuration. Do not assume cloning the source restores accounts, courses, trained models, API keys, or live hosting credentials.
 
-### Deployment state
+### Historical PC-tunnel deployment state (10 October)
 
 - The website address is [ialp-seven.vercel.app](https://ialp-seven.vercel.app/).
 - The established deployment is a Vercel frontend using a temporary Cloudflare HTTPS tunnel to a FastAPI backend on the owner's PC. Its availability depends on that PC, network, backend, and tunnel.
@@ -29,7 +40,8 @@ Browser / pywebview desktop
     -> Ollama / Gemini / independent model services
     -> persisted jobs, chat messages, student state and audit records
 
-Website: browser -> Vercel /api rewrite -> Cloudflare tunnel -> PC API
+Current website: browser -> Vercel static guide / EXE download
+Historical portal: browser -> Vercel /api rewrite -> Cloudflare tunnel -> PC API
 ```
 
 | Location | Responsibility |

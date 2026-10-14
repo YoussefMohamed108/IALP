@@ -27,7 +27,17 @@ def ollama_server(monkeypatch):
             requests.append(body)
             self.send_response(200)
             self.end_headers()
-            self.wfile.write(json.dumps({"message": {"content": json.dumps(answer)}}).encode())
+            result=answer
+            properties=body.get("format",{}).get("properties",{}) if isinstance(body.get("format"),dict) else {}
+            if answer.get("questions"):
+                question=answer["questions"][0]
+                if "distractors" in properties:
+                    result={"question":question["prompt"],"distractors":[v for v in question["options"] if v!=question["answer"]]}
+                elif "correct_options" in properties:
+                    candidate=json.loads(body["messages"][1]["content"].split("CANDIDATE_JSON\n")[1])
+                    result={"option_reasoning":["Checked against fixture"]*4,"correct_options":[candidate["options"].index(candidate["evidence"])],
+                            "question_answerable":True,"reason":"Only the evidence-backed answer is correct."}
+            self.wfile.write(json.dumps({"message": {"content": json.dumps(result)}}).encode())
 
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     monkeypatch.setenv("IALP_OLLAMA_URL", f"http://127.0.0.1:{server.server_port}")
@@ -148,3 +158,6 @@ def test_same_selected_model_is_used_by_other_llm_tools(ollama_server, slug, pay
     assert source == "ollama"
     assert result["model_version"] == "ollama:custom:latest"
     assert requests and all(request["model"] == "custom:latest" for request in requests)
+    if slug=="quiz-generator":
+        assert len(requests)==2
+        assert result["questions"][0]["answer"]=="Backpropagation calculates gradients for neural networks."

@@ -349,15 +349,19 @@ def main() -> None:
             min_size=(1024, 700),
             background_color="#111a2d",
         )
-        webview.start(private_mode=False)
+        # Explicit icon also covers source runs, which otherwise show Python's
+        # icon. The same asset is embedded in the Windows executable resource.
+        webview.start(private_mode=False, icon=str(Path(__file__).resolve().parent / "app" / "static" / "ialp-icon.ico"))
     finally:
         services.close()
 
 
 def configure_local_models() -> None:
     """Use the installed Ollama text and vision checkpoints in this desktop build."""
-    os.environ.setdefault("IALP_LOCAL_TEXT_MODEL", "qwen3.5:9b")
-    os.environ.setdefault("IALP_VISION_MODEL", "qwen3-vl:8b-instruct")
+    os.environ.setdefault("IALP_PERSONAL_MODE", "1")
+    os.environ.setdefault("IALP_DEFAULT_TEXT_MODEL", "qwen3.5:4b")
+    os.environ.setdefault("IALP_VISION_MODEL", "qwen3.5:4b")
+    os.environ.setdefault("IALP_AUTO_GPU", "0")
 
 
 if __name__ == "__main__":

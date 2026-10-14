@@ -46,10 +46,13 @@ def recommend(request: PathRequest) -> PathResponse:
         if weighted:
             peer_success = sum(weight * score for weight, score in weighted) / sum(weight for weight, _score in weighted)
             rationale_source = "collaborative_filter"
+            peer_reason = f"Similar learners' observed mastery averages {peer_success:.0%}. "
         else:
             available = [peer[concept] for peer in request.peer_knowledge_states if concept in peer]
             peer_success = sum(available) / len(available) if available else 0.5
             rationale_source = "gap_fallback"
+            peer_reason = (f"Available peers' observed mastery averages {peer_success:.0%}; comparable-peer evidence is limited. "
+                           if available else "No peer evidence is available; ranking uses your concept gap and a neutral prior. ")
         prerequisite_names = request.prerequisites.get(concept, [])
         prerequisites_ready = all(student.get(name, 0.0) >= 0.55 for name in prerequisite_names)
         gap = 1.0 - mastery
@@ -65,7 +68,7 @@ def recommend(request: PathRequest) -> PathResponse:
         priority = max(0.0, min(priority, 1.0))
         estimated_minutes = min(90, 15 + round(45 * gap) + 5 * len(prerequisite_names))
         reason = (
-            f"Mastery is {mastery:.0%}; similar learners average {peer_success:.0%}. "
+            f"Mastery is {mastery:.0%}. " + peer_reason
             + ("Prerequisites appear ready." if prerequisites_ready else "Review the listed prerequisites first.")
         )
         candidates.append((priority, concept, mastery, peer_success, prerequisites_ready, estimated_minutes, reason, rationale_source))

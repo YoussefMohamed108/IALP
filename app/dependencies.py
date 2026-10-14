@@ -15,7 +15,7 @@ from .security import token_hash
 DB = Annotated[DBSession, Depends(get_db)]
 
 
-def current_user(
+async def current_user(
     db: DB,
     authorization: Annotated[str | None, Header()] = None,
 ) -> User:
@@ -38,7 +38,12 @@ def current_user(
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Session expired")
     if not session.user.is_active:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Account is disabled")
-    return session.user
+    from .cloud_ai import model_user_id
+    context = model_user_id.set(session.user.id)
+    try:
+        yield session.user
+    finally:
+        model_user_id.reset(context)
 
 
 CurrentUser = Annotated[User, Depends(current_user)]
@@ -51,3 +56,9 @@ def require_roles(*roles: Role):
         return user
 
     return dependency
+
+
+def require_advising(user: CurrentUser) -> User:
+    if not user.can_advise:
+        raise HTTPException(403, "Advising permission is required for this action")
+    return user

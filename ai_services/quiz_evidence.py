@@ -6,6 +6,13 @@ import re
 import unicodedata
 
 
+# Keep passage selection and final teaching-quote validation in agreement.
+TEACHING_PREDICATE_RE = re.compile(
+    r"\b(?:is|are|has|have|can|cannot|may|must|only|because|corresponds?|becomes?|contributes?|blocked|maps?|using|solve|computes?|calculates?|count|get|recompute|convert|detect|describe|works|equal|assume|multiply|minimum|need|requires?|controls?|represents?|affects?|reduces?|estimates?|depends?|travels?|do|dimensions?|learns?|predicts?|fits?|selects?|updates?|occurs?|generalizes?|limits?|helps?|prevents?|divides?|trains?|combines?|classifies?|handles?|removes?|rejects?|includes?|excludes?)\b",
+    re.I,
+)
+
+
 @dataclass(frozen=True)
 class QuizEvidence:
     key: str
@@ -13,6 +20,7 @@ class QuizEvidence:
     section_ref: str
     text: str
     focus: str
+    context: str = ""
 
 
 def normalized_text(text: str) -> str:
@@ -64,8 +72,7 @@ def build_evidence_bank(documents, topic: str) -> dict[str, list[QuizEvidence]]:
             terms = _terms(body)
             if len(terms) < 4 or len(re.findall(r"[A-Za-z]+", body)) < 7:
                 continue
-            statements = re.findall(
-                r"\b(?:is|are|has|have|can|cannot|may|must|only|because|corresponds?|becomes?|contributes?|blocked|maps?|using|solve|computes?|count|get|recompute|convert|detect|describe|works|equal|assume|multiply|minimum|need|requires?|controls?|represents?|affects?|reduces?|estimates?)\b", re.sub(r"[^.!?\n]*\?", " ", body), re.I)
+            statements = TEACHING_PREDICATE_RE.findall(re.sub(r"[^.!?\n]*\?", " ", body))
             if not statements:
                 continue
             context = section
@@ -76,10 +83,36 @@ def build_evidence_bank(documents, topic: str) -> dict[str, list[QuizEvidence]]:
             if index and re.match(r"^(?:algorithm|solution|step|solving)\b", body, re.I):
                 context = native[index - 1][:400] + "\n\n" + context
             score = 3 * len(topic_terms & terms) + min(len(statements), 5) * 2 + min(len(terms), 30) / 30
+            aggregate_index = len(candidates)
             candidates.append((score, index, terms, QuizEvidence(
                 key=f"{document.name}:{ref}", source_name=document.name, section_ref=ref,
                 text=context[:3500], focus=" ".join(lines[:1])[:160],
             )))
+            # A slide is not a single fact. Reserve its independently worded
+            # statements separately, keeping exact quotations and the native
+            # section reference. Dependent pronouns/steps remain in context.
+            facts = re.split(r"(?<=[.!?])\s+(?=[A-Z])|\n(?=[•*–-]\s)", body)
+            independent_facts = 0
+            if len(facts) > 1:
+                for fact_index, fact in enumerate(facts):
+                    fact = fact.strip().lstrip("•*–- ")
+                    fact_terms = _terms(fact)
+                    if (len(fact_terms) < 4 or len(fact.split()) < 4 or fact.endswith("?")
+                            or not TEACHING_PREDICATE_RE.search(fact)
+                            or re.match(r"^(?:it|this|these|those|they|then|next|thus|therefore)\b", fact, re.I)):
+                        continue
+                    independent_facts += 1
+                    candidates.append((score + .1, index, fact_terms, QuizEvidence(
+                        key=f"{document.name}:{ref}:fact:{fact_index}", source_name=document.name,
+                        section_ref=ref, text=fact, focus=fact[:160],
+                    )))
+            # All facts are already independently available. Reserving their
+            # aggregate as another slot caused duplicate questions and wasted
+            # bounded retries. Keep aggregates when visual/procedural context
+            # or dependent statements carry additional evidence.
+            if (independent_facts > 1 and independent_facts == len(facts)
+                    and context == section and not visuals.get(ref)):
+                candidates.pop(aggregate_index)
         selected = []
         signatures = []
         for _score, _index, terms, passage in sorted(candidates, key=lambda item: (-item[0], item[1])):

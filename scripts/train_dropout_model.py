@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from itertools import chain
 import hashlib
 import json
 from pathlib import Path
@@ -43,16 +44,20 @@ def aggregate_vle(path: Path) -> pd.DataFrame:
             continue
         grouped = chunk.groupby(KEYS, as_index=False).agg(
             total_clicks_60d=("sum_click", "sum"),
-            active_days_60d=("date", "nunique"),
-            resources_used_60d=("id_site", "nunique"),
+            active_days_60d=("date", lambda values: tuple(values.unique())),
+            resources_used_60d=("id_site", lambda values: tuple(values.unique())),
             last_activity_day=("date", "max"),
         )
         parts.append(grouped)
+    if not parts:
+        return pd.DataFrame(columns=KEYS + ["total_clicks_60d", "active_days_60d", "resources_used_60d", "last_activity_day"])
     combined = pd.concat(parts, ignore_index=True)
     return combined.groupby(KEYS, as_index=False).agg(
         total_clicks_60d=("total_clicks_60d", "sum"),
-        active_days_60d=("active_days_60d", "sum"),
-        resources_used_60d=("resources_used_60d", "sum"),
+        # Uniqueness is global, not additive across CSV chunks. Summing chunk
+        # counts inflated behavioral evidence for students crossing boundaries.
+        active_days_60d=("active_days_60d", lambda groups: len(set(chain.from_iterable(groups)))),
+        resources_used_60d=("resources_used_60d", lambda groups: len(set(chain.from_iterable(groups)))),
         last_activity_day=("last_activity_day", "max"),
     )
 
@@ -164,7 +169,7 @@ def main() -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     classifier.get_booster().save_model(args.output_dir / "model.ubj")
     report = {
-        "model_version": "oulad-xgboost-1.0.0",
+        "model_version": "oulad-xgboost-1.1.0",
         "algorithm": "XGBoost binary classifier with TreeSHAP explanations",
         "feature_names": FEATURES,
         "feature_medians": {name: round(float(value), 6) for name, value in medians.items()},
@@ -180,6 +185,7 @@ def main() -> None:
         "validation_metrics": metrics(y_val, val_probability, threshold),
         "test_metrics": metrics(y_test, test_probability, threshold),
         "training_device": args.device,
+        "behavioral_aggregation": "Globally unique active days and resources across CSV chunks",
         "cutoff_day": CUTOFF_DAY,
         "protected_features_excluded": ["gender", "region", "age_band", "disability", "imd_band"],
         "source_hashes": {name: file_sha256(args.data_dir / name) for name in ("studentInfo.csv", "studentRegistration.csv", "studentAssessment.csv", "studentVle.csv", "assessments.csv")},

@@ -1,16 +1,33 @@
 """Server-only Gemini configuration and encrypted, hot-reloadable key storage."""
 from dataclasses import dataclass, field
+from contextvars import ContextVar
 import os
-from pathlib import Path
+import sys
 
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy.exc import OperationalError, ProgrammingError
 
 from .config import settings
 from .database import SessionLocal
-from .models import CloudAISettings
+from .models import CloudAISettings, PersonalAISettings
 
 DEFAULT_GEMINI_MODEL = "gemini-3.5-flash"
+model_user_id = ContextVar("model_user_id", default=None)
+
+
+def personal_mode():
+    return not settings.public_mode and os.getenv("IALP_PERSONAL_MODE", "1" if getattr(sys, "frozen", False) else "0") == "1"
+
+
+def settings_record(db, user, configuration):
+    if personal_mode():
+        record = db.get(PersonalAISettings, user.id) or PersonalAISettings(user_id=user.id)
+    else:
+        record = db.get(CloudAISettings, 1) or CloudAISettings(id=1)
+    if record not in db:
+        record.text_model, record.vision_model = configuration.text_model, configuration.vision_model
+        record.vision_provider, record.local_vision_model = configuration.vision_provider, configuration.local_vision_model
+    return record
 
 
 @dataclass(frozen=True)
@@ -19,6 +36,18 @@ class GeminiConfiguration:
     text_model: str = DEFAULT_GEMINI_MODEL
     vision_model: str = DEFAULT_GEMINI_MODEL
     encrypted_key: str | None = field(default=None, repr=False)
+    vision_provider: str = "auto"
+    local_vision_model: str = ""
+
+    @property
+    def effective_vision_provider(self):
+        if self.vision_provider != "auto":
+            return self.vision_provider
+        return "gemini" if self.enabled else os.getenv("IALP_VISION_PROVIDER", "ollama").lower()
+
+    @property
+    def effective_local_vision_model(self):
+        return self.local_vision_model or os.getenv("IALP_VISION_MODEL", "qwen3-vl:4b")
 
     @property
     def configured(self):
@@ -63,13 +92,17 @@ def gemini_configuration(db=None):
         with SessionLocal() as session:
             return gemini_configuration(session)
     try:
-        record = db.get(CloudAISettings, 1)
+        ident = model_user_id.get()
+        record = db.get(PersonalAISettings, ident) if personal_mode() and ident is not None else None if personal_mode() else db.get(CloudAISettings, 1)
     except (OperationalError, ProgrammingError):
         # Before startup initializes the new table, environment configuration
         # still works. An explicit cloud selection never falls back to Qwen.
         record = None
-    if isinstance(record, CloudAISettings):
-        return GeminiConfiguration(record.enabled, record.text_model, record.vision_model, record.api_key_encrypted)
+    if isinstance(record, (CloudAISettings, PersonalAISettings)):
+        return GeminiConfiguration(record.enabled, record.text_model, record.vision_model, record.api_key_encrypted,
+                                   record.vision_provider, record.local_vision_model)
+    if personal_mode():
+        return GeminiConfiguration(enabled=False, vision_provider="ollama", local_vision_model=os.getenv("IALP_VISION_MODEL", "qwen3.5:4b"))
     return GeminiConfiguration(
         enabled=os.getenv("IALP_LLM_PROVIDER", "").lower() == "gemini",
         text_model=os.getenv("IALP_GEMINI_MODEL", DEFAULT_GEMINI_MODEL),
@@ -83,11 +116,15 @@ def key_owner_email():
 
 def can_manage_gemini(user):
     from .models import Role
+    if personal_mode():
+        return True
     return user.role == Role.ADMIN and (not settings.public_mode or user.email == key_owner_email())
 
 
 def public_gemini_settings(user, db):
     config = gemini_configuration(db)
     return {"enabled": config.enabled, "text_model": config.text_model, "vision_model": config.vision_model,
+            "personal_mode": personal_mode(),
+            "vision_provider": config.effective_vision_provider, "local_vision_model": config.effective_local_vision_model,
             "key_configured": config.configured, "can_manage": can_manage_gemini(user),
             "key_source": "saved" if config.encrypted_key else "environment" if config.configured else "none"}

@@ -6,15 +6,43 @@ import re
 
 import httpx
 
-from .gpu_backend import ModelBackendError
+from .generation_common import ModelBackendError
 
 GEMINI_ORIGIN = "https://generativelanguage.googleapis.com/v1beta"
+
+
+def discover_models(api_key):
+    """List JSON-capable chat candidates; metadata does not prove quota or vision support."""
+    found = {}
+    params = {"pageSize": 100}
+    try:
+        with httpx.Client(timeout=15, trust_env=False) as client:
+            for _ in range(10):
+                response = client.get(f"{GEMINI_ORIGIN}/models", params=params,
+                                      headers={"x-goog-api-key": api_key})
+                if response.status_code >= 400:
+                    raise ModelBackendError(f"Gemini model discovery failed (HTTP {response.status_code}). Check your API key, restrictions and quota, then refresh.")
+                data = response.json()
+                for entry in data.get("models", []):
+                    model = entry.get("name", "").removeprefix("models/")
+                    if (re.fullmatch(r"gemini-[A-Za-z0-9._-]{1,90}", model)
+                            and "generateContent" in entry.get("supportedGenerationMethods", [])
+                            and not any(word in model for word in ("tts", "audio", "live", "embedding", "image", "robotics"))):
+                        found[model] = {"id": model, "display_name": entry.get("displayName") or model}
+                token = data.get("nextPageToken")
+                if not token:
+                    return [found[model] for model in sorted(found)]
+                params["pageToken"] = token
+        raise ModelBackendError("The model list was too large. Retry discovery later.")
+    except (httpx.HTTPError, ValueError, TypeError, AttributeError):
+        raise ModelBackendError("Cannot reach Gemini to discover models. Check your connection and retry.") from None
 
 
 class GeminiBackend:
     enabled = True
     strict_errors = True
     supports_schema = True
+    supports_answer_first_quiz = True
 
     def __init__(self, model, api_key):
         if not re.fullmatch(r"gemini-[A-Za-z0-9._-]{1,90}", model):

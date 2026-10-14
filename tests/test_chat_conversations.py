@@ -77,6 +77,8 @@ def test_memory_can_be_edited_disabled_and_cleared(session, monkeypatch):
 
 
 def test_attachment_followup_reuses_only_conversation_files(session, monkeypatch):
+    # Legacy opt-in retention remains supported; the new default is transient.
+    monkeypatch.setenv("IALP_RETAIN_AI_ATTACHMENTS", "1")
     client, headers, course = session
     captured = []
     async def infer(slug, payload, **kwargs):

@@ -36,10 +36,16 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[Role] = mapped_column(Enum(Role), index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_advisor: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     created_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
     created_by: Mapped["User | None"] = relationship(remote_side=[id])
+
+    @property
+    def can_advise(self):
+        # Legacy databases retain the old enum until the explicit desktop migration.
+        return self.role == Role.ADVISOR or (self.role == Role.TEACHER and self.is_advisor)
 
 
 class LLMPreference(Base):
@@ -59,6 +65,22 @@ class CloudAISettings(Base):
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     text_model: Mapped[str] = mapped_column(String(100), default="gemini-3.5-flash")
     vision_model: Mapped[str] = mapped_column(String(100), default="gemini-3.5-flash")
+    vision_provider: Mapped[str] = mapped_column(String(20), default="auto", server_default="auto")
+    local_vision_model: Mapped[str] = mapped_column(String(200), default="", server_default="")
+    api_key_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
+    updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
+
+
+class PersonalAISettings(Base):
+    """Per-account settings on a personal PC; never synchronized to Supabase."""
+    __tablename__ = "personal_ai_settings"
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    text_model: Mapped[str] = mapped_column(String(100), default="gemini-3.5-flash")
+    vision_model: Mapped[str] = mapped_column(String(100), default="gemini-3.5-flash")
+    vision_provider: Mapped[str] = mapped_column(String(20), default="ollama")
+    local_vision_model: Mapped[str] = mapped_column(String(200), default="")
     api_key_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
@@ -285,6 +307,7 @@ class AIJobAttachment(Base):
     job_id: Mapped[int] = mapped_column(ForeignKey("ai_jobs.id", ondelete="CASCADE"), index=True)
     original_name: Mapped[str] = mapped_column(String(255))
     storage_key: Mapped[str] = mapped_column(String(255), unique=True)
+    is_retained: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
     mime_type: Mapped[str] = mapped_column(String(120))
     size_bytes: Mapped[int] = mapped_column(Integer)
     checksum_sha256: Mapped[str] = mapped_column(String(64))

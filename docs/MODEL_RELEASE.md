@@ -1,5 +1,12 @@
 # IALP model release record
 
+**13 October 2026 quality update:** See [the latest all-model audit](MODEL_QUALITY_AUDIT_2026-10-13.md)
+before interpreting the historical approval labels below. Fresh evaluation found
+weak general essay grading and substantial AI-generator domain shift. A bounded
+essay candidate meets its public benchmark point target but is not promoted for
+arbitrary university grading; engagement remains experimental. Software smokes
+are not faculty approval, institutional accuracy or pilot-outcome evidence.
+
 This release uses six model bundles across nine application modules. “Finalized” means the artifact is versioned, reproducible, contract-tested, checksummed, integrated, and assigned an honest deployment status. It does not mean every research metric has been achieved or that an institutional pilot has occurred.
 
 | Bundle | Origin | Applied modules | Release status | Held-out evidence |

@@ -6,15 +6,19 @@
   <meta name="theme-color" content="#0b2a4a">
   <meta name="description" content="IALP university academic portal for courses, learning materials, coursework, student support, and AI service integration.">
   <title>IALP Academic Portal</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/static/app.css">
   <link rel="stylesheet" href="/static/platform.css">
   <link rel="stylesheet" href="/static/chat.css">
   <link rel="stylesheet" href="/static/study-experience.css">
+  <link rel="stylesheet" href="/static/calm-workspace.css">
   <script src="/static/chat-output.js" defer></script>
+  <script src="/static/engagement-capture.js" defer></script>
+<script src="/static/ui-utils.js" defer></script>
+  <script src="/static/api-client.js" defer></script>
+  <script src="/static/tool-results.js" defer></script>
   <script src="/static/app.js" defer></script>
+  <script src="/static/llm-settings.js" defer></script>
+  <script src="/static/campus.js" defer></script>
 </head>
 <body>
   <div id="startupBanner" class="startup-banner hidden" role="status" aria-live="polite"></div>
@@ -47,9 +51,9 @@
         <div class="demo-logins">
           <span>Demo access</span>
           <button type="button" data-demo="admin">Admin</button>
-          <button type="button" data-demo="teacher">Teacher</button>
+          <button type="button" data-demo="teacher">Lecturer</button>
           <button type="button" data-demo="student">Student</button>
-          <button type="button" data-demo="advisor">Advisor</button>
+          <button type="button" data-demo="advisor">Advising lecturer</button>
         </div>
         <p id="loginError" class="form-error" aria-live="assertive"></p>
       </form>
@@ -66,6 +70,7 @@
         <button class="nav-item" data-page="coursework"><span>✓</span>Timeline</button>
         <button class="nav-item" data-page="materials"><span>▤</span>Course resources</button>
         <button class="nav-item" data-page="tools"><span>✦</span>AI study support</button>
+        <button class="nav-item" data-page="campus"><span>□</span>Shared campus</button>
         <button class="nav-item manager-only" data-page="people"><span>◎</span><span id="peopleNavLabel">Participants</span></button>
         <button class="nav-item analytics-only" data-page="analytics"><span>◒</span>Analytics</button>
         <button class="nav-item admin-only" data-page="audit"><span>≡</span>Site administration</button>
@@ -103,7 +108,7 @@
               <label class="chat-course-label">Course<select id="assistantCourse" aria-label="Chat course"></select></label>
               <label class="sr-only" for="assistantHistorySearch">Search chat history</label><input id="assistantHistorySearch" type="search" placeholder="Search chats…">
               <h3>Your conversations</h3><nav id="assistantHistory" aria-label="Saved conversations"></nav>
-              <p class="chat-history-note">Saved to your account, not this browser. Chats and uploaded files stay private.</p>
+              <p class="chat-history-note">Replies and preferences stay on this PC. AI uploads are deleted after processing; reattach them for a new lecture-based request.</p>
             </aside>
             <section class="panel assistant-panel" aria-label="Academic assistant chat">
               <header class="chat-heading"><div><span class="muted">IALP assistant</span><h3 id="assistantChatTitle">New chat</h3></div><button id="assistantRenameChat" class="text-button" type="button" disabled>Rename</button></header>
@@ -166,10 +171,19 @@
           <div class="table-wrap"><table><thead><tr><th>Time</th><th>Action</th><th>Actor</th><th>Target</th></tr></thead><tbody id="auditTable"></tbody></table></div>
         </section>
 
+        <section id="campusPage" class="page">
+          <div class="section-intro"><div><p class="eyebrow accent">SHARED ACADEMIC RECORDS</p><h3>Shared campus</h3><p>Supabase stores course records, not your models or AI uploads. Your campus sign-in determines cloud permissions independently of local demo roles.</p></div></div>
+          <section class="panel campus-connect"><form id="campusConnectForm"><h3>Connect your campus account</h3><div class="form-row"><label>Email<input id="campusEmail" type="email" autocomplete="username" required></label><label>Password<input id="campusPassword" type="password" autocomplete="current-password" required minlength="8"></label></div><label>Name (for a new account)<input id="campusName" maxlength="160" autocomplete="name"></label><div class="button-row"><button class="primary" type="submit">Connect</button><button id="campusRegister" type="button" class="secondary">Register a new account</button><button id="campusDisconnect" type="button" class="text-button hidden">Disconnect</button></div></form><p id="campusStatus" role="status" aria-live="polite">Not connected. Campus credentials are not saved; reconnect after restarting the app.</p></section>
+          <div id="campusWorkspace" class="hidden"><div class="button-row"><button id="campusRefresh" type="button" class="secondary">Refresh records</button><button id="campusNext" type="button" class="text-button">Load next page</button></div><div id="campusCourseList" class="course-grid"></div>
+          <details id="campusAdminTools" class="panel hidden"><summary>Account, course and membership administration</summary><div id="campusPeople"></div><form id="campusCourseForm" class="campus-record-form"><h4>Create a course</h4><label>Code<input name="code" required maxlength="32"></label><label>Title<input name="title" required maxlength="180"></label><label>Lecturer<select name="lecturer_id" id="campusLecturer" required></select></label><button class="secondary" type="submit">Create course</button></form><form id="campusEnrolForm" class="campus-record-form"><h4>Enrol a student</h4><label>Course<select name="course_id" class="campus-courses" required></select></label><label>Student<select name="student_id" class="campus-students" required></select></label><button class="secondary" type="submit">Enrol student</button></form><form id="campusAdvisingForm" class="campus-record-form"><h4>Assign an advisee</h4><label>Lecturer with advising permission<select name="lecturer_id" id="campusAdvisingLecturer" required></select></label><label>Student<select name="student_id" class="campus-students" required></select></label><button class="secondary" type="submit">Assign student</button></form></details>
+          <details id="campusLecturerTools" class="panel hidden"><summary>Manage course deadlines and resource links</summary><form id="campusActivityForm" class="campus-record-form"><h4>Add a deadline</h4><label>Course<select name="course_id" class="campus-managed-courses" required></select></label><label>Activity<select name="kind"><option value="assignment">Assignment</option><option value="quiz">Quiz</option><option value="project">Project</option></select></label><label>Title<input name="title" maxlength="180" required></label><label>Due date<input name="due_at" type="datetime-local" required></label><button class="secondary" type="submit">Publish deadline</button></form><form id="campusResourceForm" class="campus-record-form"><h4>Share a lecture resource</h4><label>Course<select name="course_id" class="campus-managed-courses" required></select></label><label>Title<input name="title" maxlength="180" required></label><label>HTTPS resource link<input name="resource_url" type="url" maxlength="2000" required placeholder="https://your-university-resource.example/lecture"></label><p class="form-hint">Share an institution-approved link. This deployment does not store course files in Supabase. Do not paste private signed URLs or credentials.</p><button class="secondary" type="submit">Share link</button></form></details>
+          </div><p class="review-notice">Shared records and existing local test courses are separate. This first desktop migration does not automatically upload old users, grades or courses. Models and private AI work remain on this PC.</p>
+        </section>
+
         <section id="privacyPage" class="page">
           <div class="section-intro"><div><p class="eyebrow accent">YOUR DATA</p><h3>Privacy and consent</h3><p>Engagement processing is optional and can be disabled at any time.</p></div></div>
           <article class="panel consent-card student-only"><div><h3>Engagement detection consent</h3><p class="muted">No webcam-based engagement feature may run unless you explicitly enable it. Disabling it does not affect course access.</p></div><label class="switch"><input id="consentToggle" type="checkbox"><span></span></label></article>
-          <article class="panel privacy-explanation"><h3>Who can see what?</h3><dl><dt>Your chats, private chat attachments and learning memory</dt><dd>Only your account can retrieve them through the app—even lecturers and administrators cannot browse another user's conversations. The PC operator can access the underlying database and files, so this is not end-to-end encryption.</dd><dt>Lecturer-uploaded course resources</dt><dd>Available to accounts authorized for that course. Chat attachments are not automatically published as course resources.</dd><dt>Academic and engagement results</dt><dd>Authorized lecturers and administrators can view academic analytics within their scope. Assigned advisors receive student-support information. Engagement reflection is optional, not a diagnosis or a measure of ability. Webcam snapshots are not retained.</dd><dt>Website processing</dt><dd>Models and storage run on the project PC. Website requests, passwords and attachments pass through Vercel and Cloudflare over HTTPS. The temporary tunnel does not provide always-on hosting.</dd><dt>Personalization</dt><dd>Only explicit learning preferences are remembered across chats. You can review, edit, clear or disable memory in AI study support. IALP does not infer your personality.</dd></dl><p class="review-notice">Testing environment: published demo accounts are shared accounts, including Admin. Anyone using the same demo account shares its history and access. Use test data only.</p></article>
+          <article class="panel privacy-explanation"><h3>Who can see what?</h3><dl><dt>Your private chats and learning memory</dt><dd>Stored on this PC and retrieved only by your local account through the app. The PC operator can access underlying files; this is not end-to-end encryption.</dd><dt>AI attachments</dt><dd>New AI-chat uploads, extracted text and temporary image evidence are deleted after processing, including failed requests. Saved replies and attachment metadata remain. Reattach a lecture for a new request. Older retained files are not automatically purged.</dd><dt>Course resources</dt><dd>Locally published lecture resources are separate from temporary chat files. Shared campus stores resource links, not lecture files.</dd><dt>Shared academic records</dt><dd>Supabase stores campus accounts, course membership, advising assignments, resource links and deadlines. A real campus sign-in determines access; local demo roles cannot grant cloud privileges.</dd><dt>Models and API keys</dt><dd>Ollama runs on your PC. Gemini receives text or images only when selected for that task. Desktop keys are encrypted locally and do not enter the shared campus database. Key choices belong to your local account.</dd><dt>Student support</dt><dd>Engagement reflection is optional and webcam snapshots are not retained. Risk estimates are restricted to assigned advising lecturers and never decide academic outcomes automatically.</dd><dt>Personalization</dt><dd>Only explicit learning preferences are remembered across chats. You can review, edit, clear or disable them. IALP does not infer your personality.</dd></dl><p class="review-notice">Testing build: anyone using the same local demo account on this PC shares its history and access. Cloud test credentials are kept separately. Use synthetic data only.</p></article>
         </section>
       </main>
     </div>
@@ -189,8 +203,9 @@
       </label>
       <div id="toolAttachmentList" class="attachment-list" aria-live="polite"></div>
       <section id="engagementCapture" class="engagement-capture hidden">
-        <p class="review-notice">Optional one-frame camera analysis runs only after consent. The frame is sent for this request and is never retained.</p>
-        <label class="check-row"><input id="includeSnapshot" type="checkbox"><span>Include a one-frame camera snapshot</span></label>
+        <p class="review-notice">Optional camera analysis samples 8 images over about 9 seconds after consent. Images are used for this request only, not retained. Keep this window visible. This experimental signal is not a measure of understanding or a basis for grading.</p>
+        <label class="check-row"><input id="includeSnapshot" type="checkbox"><span>Include a 9-second camera sample</span></label>
+        <p id="engagementCaptureStatus" class="form-hint" role="status" aria-live="polite"></p>
         <video id="engagementVideo" class="hidden" autoplay muted playsinline></video>
         <canvas id="engagementCanvas" class="hidden" width="320" height="240"></canvas>
       </section>
@@ -202,7 +217,8 @@
   <dialog id="userDialog" class="modal">
     <form method="dialog" class="modal-card" id="userForm">
       <button class="modal-close" type="button" data-close-dialog aria-label="Close">×</button><p class="eyebrow accent">ACCOUNT</p><h3>Add a person</h3>
-      <label>Full name<input id="newName" required minlength="2"></label><label>Email<input id="newEmail" type="email" required></label><label>Local username (optional)<input id="newUsername" minlength="3" maxlength="80" pattern="[A-Za-z0-9._-]+" placeholder="e.g. student12345"></label><label>Temporary password<input id="newPassword" type="password" required minlength="8" autocomplete="new-password"></label><label>Role<select id="newRole"><option value="student">Student</option><option value="teacher">Lecturer</option><option value="advisor">Academic advisor</option><option value="admin">Site administrator</option></select></label>
+      <label>Full name<input id="newName" required minlength="2"></label><label>Email<input id="newEmail" type="email" required></label><label>Local username (optional)<input id="newUsername" minlength="3" maxlength="80" pattern="[A-Za-z0-9._-]+" placeholder="e.g. student12345"></label><label>Temporary password<input id="newPassword" type="password" required minlength="8" autocomplete="new-password"></label><label>Role<select id="newRole"><option value="student">Student</option><option value="teacher">Lecturer</option><option value="admin">Administrator</option></select></label>
+      <label class="capability-field"><input id="newAdvising" type="checkbox"> Enable advising permission (lecturers only)</label>
       <button class="primary wide" type="submit">Create account</button>
     </form>
   </dialog>
@@ -282,17 +298,18 @@
     <form class="modal-card" id="llmSettingsForm">
       <button class="modal-close" type="button" data-close-dialog aria-label="Close">&times;</button>
       <p class="eyebrow accent">AI CONFIGURATION</p><h3 id="llmSettingsTitle">Models for your learning tools</h3>
-      <p class="muted">Switch your chat tools between a local model and Gemini API. Quizzes, grading, summaries and tutoring share the text model; other AI features retain their specialized models.</p>
+      <p class="muted">Choose text and lecture-image models independently. Quizzes, grading, summaries and tutoring share the text model; other AI features retain their specialized models.</p>
       <p id="llmOwnerHint" class="form-hint" role="status"></p>
       <button id="configureGeminiBtn" type="button" class="secondary hidden">Configure Gemini API</button>
-      <label>Provider<select id="llmProvider"><option value="gemini">Gemini API — text and vision</option><option value="qwen">Built-in Qwen</option><option value="ollama">Ollama - choose my model</option></select></label>
+      <label>Text provider<select id="llmProvider"><option value="gemini">Gemini API — text</option><option value="qwen">Built-in Qwen</option><option value="ollama">Ollama - choose my model</option></select></label>
       <div id="geminiOptions" class="hidden">
         <p id="geminiKeyStatus" class="form-hint" role="status"></p>
-        <p class="form-hint">The administrator's Gemini configuration applies to all accounts, including lecture image reading. Course material is sent to Google for processing. Use test data and review Google's data terms.</p>
+        <p class="form-hint">In the desktop app, model choices and API keys belong to your local account. Lecture text, including text extracted by local vision, is sent to Google when Gemini text is selected. Images use the separate vision provider below.</p>
         <div id="geminiAdminOptions" class="hidden">
-          <label>Gemini text model<input id="geminiTextModel" value="gemini-3.5-flash" maxlength="100" autocomplete="off"></label>
-          <label>Gemini vision model<input id="geminiVisionModel" value="gemini-3.5-flash" maxlength="100" autocomplete="off"></label>
+          <label>Gemini text model<select id="geminiTextModel"><option value="gemini-3.5-flash">Saved model — refresh to check access</option></select></label>
           <label>Replace Gemini API key<input id="geminiApiKey" type="password" autocomplete="new-password" maxlength="500" placeholder="Paste a testing key; leave blank to keep the saved key"></label>
+          <button id="refreshGeminiModels" type="button" class="secondary">Load available Gemini models</button>
+          <p id="geminiDiscoveryStatus" class="form-hint" role="status" aria-live="polite">Enter a key to discover models, or refresh using the saved key. Discovery does not save a new key.</p>
           <p class="form-hint">The key is encrypted on the server and is never returned to this page. Changes apply to new requests immediately; an already-running request finishes with its original configuration.</p>
           <button id="testGeminiSettings" type="button" class="secondary">Test saved key and models</button>
         </div>
@@ -300,9 +317,19 @@
       <div id="ollamaOptions" class="hidden">
         <label>Installed model<select id="llmModel"></select></label>
         <button id="refreshLLMModels" type="button" class="secondary">Refresh models</button>
-        <p class="form-hint">Start Ollama on the backend PC, then choose an installed text/chat model (for example, Qwen). Your files are processed locally in this mode; lecture images use the PC's configured local vision model.</p>
+        <p class="form-hint">Start Ollama on the backend PC, then choose an installed text/chat model. Lecture images use the separate vision provider below.</p>
       </div>
       <p id="qwenModelHint" class="form-hint">Requires the separate built-in Qwen GPU service. For Qwen installed in Ollama, choose Ollama above instead. The first local request may take longer while the model loads.</p>
+      <label>Vision provider<select id="visionProvider"><option value="gemini">Gemini API — images</option><option value="ollama">Local Ollama — backend PC</option><option value="off">Disabled</option></select></label>
+      <div id="geminiVisionOptions" class="hidden">
+        <label>Gemini vision model<select id="geminiVisionModel"><option value="gemini-3.5-flash">Saved model — refresh to check access</option></select></label>
+        <p class="form-hint">Uses the saved server-side Gemini key. Lecture images are sent to Google for image understanding.</p>
+      </div>
+      <div id="localVisionOptions" class="hidden">
+        <label>Installed local vision model<select id="localVisionModel"></select></label>
+        <button id="refreshVisionModels" type="button" class="secondary">Refresh vision models</button>
+        <p class="form-hint">Only installed PC-local models with image support are listed. Keep Ollama running on the backend PC. Images are read locally; their extracted text may still be sent to your text provider. Changing vision affects new uploads; reattach older lectures to read their images again.</p>
+      </div>
       <p id="llmSettingsStatus" class="form-error" role="status" aria-live="polite"></p>
       <button id="saveLLMSettings" class="primary wide" type="submit">Apply to all my LLM tools</button>
     </form>

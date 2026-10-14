@@ -28,7 +28,8 @@ def list_users(user: CurrentUser, db: DB, role: Role | None = None):
         query = query.where(User.id == user.id)
     elif user.role == Role.TEACHER:
         student_ids = select(Enrollment.student_id).join(Enrollment.course).where(Enrollment.course.has(teacher_id=user.id))
-        query = query.where((User.id == user.id) | (User.id.in_(student_ids)))
+        advising_ids = select(AdvisorAssignment.student_id).where(AdvisorAssignment.advisor_id == user.id)
+        query = query.where((User.id == user.id) | (User.id.in_(student_ids)) | (User.id.in_(advising_ids) if user.can_advise else False))
     elif user.role == Role.ADVISOR:
         student_ids = select(AdvisorAssignment.student_id).where(AdvisorAssignment.advisor_id == user.id)
         query = query.where((User.id == user.id) | (User.id.in_(student_ids)))
@@ -37,6 +38,11 @@ def list_users(user: CurrentUser, db: DB, role: Role | None = None):
 
 @router.post("", response_model=UserOut, status_code=201)
 def create_user(payload: UserCreate, db: DB, actor: User = Depends(require_roles(Role.ADMIN))):
+    from ..cloud_ai import personal_mode
+    if personal_mode() and payload.role == Role.ADVISOR:
+        raise HTTPException(422, "Choose Lecturer and enable advising permission. The desktop has three account roles.")
+    if payload.is_advisor and payload.role != Role.TEACHER:
+        raise HTTPException(422, "Advising is an optional lecturer permission, not a student or administrator role.")
     if settings.public_mode and payload.email.lower() == key_owner_email() and not can_manage_gemini(actor):
         raise HTTPException(403, "The private owner account is protected")
     _validate_public_password(payload.password)
@@ -45,7 +51,7 @@ def create_user(payload: UserCreate, db: DB, actor: User = Depends(require_roles
     username = payload.username.lower() if payload.username else None
     if username and db.scalar(select(User).where(User.username == username)):
         raise HTTPException(status.HTTP_409_CONFLICT, "Username is already registered")
-    user = User(email=payload.email.lower(), username=username, full_name=payload.full_name.strip(), password_hash=hash_password(payload.password), role=payload.role, created_by_id=actor.id)
+    user = User(email=payload.email.lower(), username=username, full_name=payload.full_name.strip(), password_hash=hash_password(payload.password), role=payload.role, is_advisor=payload.is_advisor, created_by_id=actor.id)
     db.add(user)
     db.flush()
     if user.role == Role.STUDENT:
@@ -63,6 +69,8 @@ def update_user(user_id: int, payload: UserUpdate, db: DB, actor: User = Depends
     target = db.get(User, user_id)
     if not target:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
+    if payload.is_advisor and target.role != Role.TEACHER:
+        raise HTTPException(422, "Only lecturers can receive advising permission.")
     if settings.public_mode and target.email == key_owner_email() and not can_manage_gemini(actor):
         raise HTTPException(403, "The private owner account is protected")
     for field, value in payload.model_dump(exclude_unset=True, exclude={"password"}).items():

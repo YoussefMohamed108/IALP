@@ -11,6 +11,33 @@ from urllib.parse import urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def build_guide(destination: Path, executable: Path | None = None):
+    """Separate allow-listed static guide: no portal, backend proxy or private assets."""
+    allowed = {"index.html", "vercel.json", "release-notes.md", "static/project-guide.css", "static/project-guide.js", "downloads/IALP.exe"}
+    unexpected = [source for source in destination.rglob("*") if source.is_file()
+                  and source.relative_to(destination).as_posix() not in allowed
+                  and source.relative_to(destination).parts[0] != ".vercel"]
+    if unexpected:
+        raise ValueError("The guide output contains unexpected files. Choose a separate deployment directory; no existing files were deleted.")
+    destination.mkdir(parents=True, exist_ok=True)
+    static = destination / "static"
+    static.mkdir(exist_ok=True)
+    for name in ("project-guide.css", "project-guide.js"):
+        shutil.copy2(ROOT / "app/static" / name, static / name)
+    shutil.copy2(ROOT / "app/static/project-guide.html", destination / "index.html")
+    notes = ROOT / "docs/DESKTOP_SUPABASE_RELEASE.md"
+    if notes.exists():
+        shutil.copy2(notes, destination / "release-notes.md")
+    if executable:
+        (destination / "downloads").mkdir(exist_ok=True)
+        shutil.copy2(executable, destination / "downloads/IALP.exe")
+    (destination / "vercel.json").write_text(json.dumps({"headers": [{"source": "/(.*)", "headers": [
+        {"key": "X-Content-Type-Options", "value": "nosniff"},
+        {"key": "X-Frame-Options", "value": "DENY"},
+        {"key": "Referrer-Policy", "value": "no-referrer"},
+        {"key": "Content-Security-Policy", "value": "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; frame-ancestors 'none'"}]}]}, indent=2), encoding="utf-8")
+
+
 def build(backend_url: str, destination: Path, *, demo_access: bool = False):
     parsed = urlsplit(backend_url)
     if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
@@ -52,9 +79,16 @@ def build(backend_url: str, destination: Path, *, demo_access: bool = False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--backend-url", required=True)
-    parser.add_argument("--output", type=Path, default=ROOT / "deployment/web-site")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--backend-url")
+    mode.add_argument("--guide", action="store_true")
+    parser.add_argument("--executable", type=Path)
+    parser.add_argument("--output", type=Path)
     parser.add_argument("--demo-access", action="store_true", help="Publish the four demo presets for a testing-only website")
     arguments = parser.parse_args()
-    build(arguments.backend_url, arguments.output, demo_access=arguments.demo_access)
+    arguments.output = arguments.output or ROOT / ("deployment/project-guide" if arguments.guide else "deployment/web-site")
+    if arguments.guide:
+        build_guide(arguments.output, arguments.executable)
+    else:
+        build(arguments.backend_url, arguments.output, demo_access=arguments.demo_access)
     print(arguments.output)

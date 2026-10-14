@@ -3,7 +3,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 
-from ..dependencies import DB, require_roles
+from ..dependencies import DB, require_roles, require_advising
 from ..model_gateway import run_tool
 from ..models import AdvisorAssignment, AuditLog, RiskAssessment, Role, StudentProfile, User
 from ..schemas import AdvisorAssignmentCreate, AdvisorRiskAssessmentCreate
@@ -16,7 +16,7 @@ router = APIRouter(prefix="/api/advisors", tags=["advisors"])
 def assign_student(payload: AdvisorAssignmentCreate, db: DB, actor: User = Depends(require_roles(Role.ADMIN))):
     advisor = db.get(User, payload.advisor_id)
     student = db.get(User, payload.student_id)
-    if not advisor or advisor.role != Role.ADVISOR or not student or student.role != Role.STUDENT:
+    if not advisor or not advisor.can_advise or not advisor.is_active or not student or student.role != Role.STUDENT or not student.is_active:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "A valid advisor and student are required")
     existing = db.scalar(select(AdvisorAssignment).where(AdvisorAssignment.advisor_id == advisor.id, AdvisorAssignment.student_id == student.id))
     if existing:
@@ -30,7 +30,7 @@ def assign_student(payload: AdvisorAssignmentCreate, db: DB, actor: User = Depen
 
 
 @router.post("/students/{student_id}/risk-assessments", status_code=201)
-async def assess_dropout_risk(student_id: int, payload: AdvisorRiskAssessmentCreate, db: DB, actor: User = Depends(require_roles(Role.ADVISOR))):
+async def assess_dropout_risk(student_id: int, payload: AdvisorRiskAssessmentCreate, db: DB, actor: User = Depends(require_advising)):
     assigned = db.scalar(select(AdvisorAssignment).where(AdvisorAssignment.advisor_id == actor.id, AdvisorAssignment.student_id == student_id))
     student = db.get(User, student_id)
     if not assigned or not student or student.role != Role.STUDENT or not student.is_active:

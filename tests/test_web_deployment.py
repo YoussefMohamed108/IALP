@@ -60,7 +60,7 @@ def test_explicit_demo_bundle_keeps_all_four_preset_buttons(tmp_path):
 def test_public_demo_accounts_are_seeded_only_with_explicit_testing_switch():
     from app.config import settings
     from app.seed import initialize_database
-    from app.models import User, Course, AdvisorAssignment
+    from app.models import User, AdvisorAssignment
     from app.security import hash_password
     _clear_test_database()
     Base.metadata.create_all(engine)

@@ -1,5 +1,4 @@
 """Collect public research material and render the user's layout reference."""
-import json
 import sys
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor

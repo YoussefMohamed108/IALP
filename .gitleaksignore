@@ -1,0 +1,4 @@
+# Reviewed false positives: "key" record identifiers in literature-source data,
+# not credentials. Exact fingerprints only; no blanket test/source exclusions.
+f5b59fd9f9a524afc73cddf109bec0ba1807551b:scripts/build_literature_word_2026.py:generic-api-key:27
+f5b59fd9f9a524afc73cddf109bec0ba1807551b:scripts/build_literature_word_2026.py:generic-api-key:56

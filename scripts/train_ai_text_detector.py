@@ -61,9 +61,18 @@ def load_m4(path: Path, *, seed: int) -> tuple[list[str], list[int]]:
     machine: list[str] = []
     with path.open("r", encoding="utf-8") as handle:
         for line in handle:
+            if not line.strip():
+                continue
             row = json.loads(line)
-            human_value = row.get("human_text") or []
-            machine_value = row.get("machine_text") or []
+            if "human_text" not in row and path.stem == "peerread_bloomz":
+                # The original M4 BLOOM release uses its review-specific schema,
+                # unlike the standardized generator files. Never silently drop
+                # this difficult cohort during accuracy evaluation.
+                human_value = row.get("human_reviews") or []
+                machine_value = row.get("bloom_reviews") or []
+            else:
+                human_value = row.get("human_text") or []
+                machine_value = row.get("machine_text") or []
             human.extend(human_value if isinstance(human_value, list) else [human_value])
             machine.extend(machine_value if isinstance(machine_value, list) else [machine_value])
     return balanced_sample(human, machine, seed=seed)

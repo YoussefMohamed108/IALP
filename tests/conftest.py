@@ -1,6 +1,7 @@
 """Pin the entire test process to disposable data before test collection imports."""
 import os
 from pathlib import Path
+import shutil
 import tempfile
 
 _project = Path(__file__).resolve().parents[1]
@@ -19,3 +20,13 @@ for _name in ("GEMINI_API_KEY", "IALP_LLM_PROVIDER", "IALP_SETTINGS_ENCRYPTION_K
 from app.database import engine
 
 assert Path(engine.url.database).resolve() == (_test_root / "test.db").resolve()
+
+
+def pytest_sessionfinish(session, exitstatus):
+    """Keep failed-run evidence; remove successful disposable databases/uploads."""
+    engine.dispose()
+    if exitstatus == 0:
+        target = _test_root.resolve()
+        assert target.parent == (_project / "tmp").resolve()
+        assert target.name.startswith("regression-tests-")
+        shutil.rmtree(target)

@@ -1,5 +1,13 @@
 # IALP desktop and web application
 
+## Current deployment direction — 13 October 2026
+
+The public website is moving to a static project/download/hardware guide. The Windows app runs Ollama locally, optionally uses per-account Gemini keys with discovered model dropdowns, and provides a compact Supabase shared-campus workspace. Administrator, Lecturer and Student are the three roles; advising is an assigned lecturer permission. New AI-chat files are temporary.
+
+Source maintenance and the 14 October refactor are documented in [the refactoring report](docs/CODE_REFACTORING_2026-10-14.md). Install `requirements-test.txt`, then run `python scripts/check_source.py` and `python -m pytest tests -q` before packaging. Tests needing the optional engagement training runtime explicitly skip when it is absent; install `requirements-engagement.txt` to run those too (the CUDA-only smoke additionally needs a supported GPU). `scripts/cleanup_generated.ps1` previews safe generated-file cleanup; `-Apply` archives the verified targets outside the repository for recovery. It never cleans model data or private deployment settings.
+
+Start with [desktop/shared-campus release notes](docs/DESKTOP_SUPABASE_RELEASE.md). This is a testing release: local academic records are not yet fully migrated into the shared campus, and specialist ML runtimes/weights are separate from the EXE. The older deployment notes below are retained as historical alternatives, not the current release topology.
+
 The PC-backed website deployment is documented in [deployment/WEBSITE.md](deployment/WEBSITE.md).
 
 For the current implementation, provider switching, fresh-clone setup, private artifact transfer, validation results, and remaining work, start with [HANDOVER.md](HANDOVER.md). Earlier model/deployment records describe their dated validation stages, not a production-readiness guarantee.
@@ -72,6 +80,10 @@ ollama pull qwen3-vl:8b-instruct
 
 Other deployments may configure `IALP_LOCAL_TEXT_MODEL` and `IALP_VISION_MODEL` before launch to choose different installed models. Without the fixed text-model variable, the account-level model selector remains available for development.
 
+Text and lecture vision can now use different providers. In the private owner's **AI model settings**, choose **Text provider → Gemini API**, then **Vision provider → Local Ollama — backend PC**, refresh the vision list, choose an installed image-capable model, and **Save text and vision settings**. The saved Gemini key is retained when its field is blank. Only verified PC-local vision models are accepted; text-only and Ollama cloud models are excluded. Shared vision settings are owner-managed, not editable by public demo users. Gemini text and the vision selection apply to all accounts; local text retains the existing account/default behavior.
+
+With this mixed configuration, raw images are analyzed by Ollama on the backend PC, but the extracted text/diagram descriptions can be sent to Gemini as context for summaries, quizzes, grading or tutoring. This is not a fully offline mode. Keep Ollama and the PC backend running. Settings affect new ingestion; reattach previously processed files if you want them read using the new vision model. The additive database migration preserves existing keys and legacy provider behavior until an explicit vision selection is saved. The extraction cache is separated by selected vision provider/model.
+
 IALP discovers installed models using `/api/tags` and generates schema-constrained responses through `/api/chat`. No built-in Qwen weights or GPU Python environment are needed for the Ollama generation path. Connection/output errors are reported rather than silently replacing lecture-based work with baseline text. For quizzes, only validated questions are shown; if fewer than requested pass source checks after bounded retries, the result is labelled partial with the actual count.
 
 Ollama uses a 16,384-token context and reserves up to 2,048 output tokens by default (`IALP_OLLAMA_CONTEXT_TOKENS`, `IALP_OLLAMA_OUTPUT_TOKENS`). This allows lecture text and visual evidence to fit without cutting off the JSON answer. If Ollama reports a length stop, IALP retries once with a larger budget, capped at 32,768 context tokens and 4,096 output tokens. Quiz batches retain previously validated questions if a later batch fails. Questions are assigned distinct teaching passages across the full uploaded lectures, including later slides; repeated prompts or answer facts are excluded. Bounded top-up passes use unused passages when a question fails validation. Each lecture-based question includes a verified supporting quotation and slide/page reference, visible inside its answer details.
@@ -95,7 +107,7 @@ The login form is for IALP's own database. Do not enter MSA passwords into IALP;
 
 ## Build the Windows executable
 
-Run `./build.ps1`. It creates `dist/IALP.exe` after installing dependencies and passing tests. The executable bundles the local API and frontend. The packaged desktop database is stored persistently in `%LOCALAPPDATA%\IALP\ialp.db`; use PostgreSQL through `IALP_DATABASE_URL` for shared or production deployments.
+Install Node.js for the frontend checks, then run `./build.ps1`. It creates `dist-desktop/IALP.exe` after installing dependencies and passing source, frontend and Python checks. Use `-Destination dist-refactored` to make a separate review build. The executable bundles the local API and frontend. The packaged desktop database is stored persistently in `%LOCALAPPDATA%\IALP\ialp.db`; use PostgreSQL through `IALP_DATABASE_URL` for shared or production deployments.
 
 ## Model integration
 

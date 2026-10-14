@@ -695,17 +695,19 @@ def test_desktop_discovers_the_local_gpu_sidecar_runtime(tmp_path):
     assert runtime.model_dir == model_config.parent
 
 
-def test_desktop_hardwires_installed_local_models_without_starting_qwen_sidecar(monkeypatch):
+def test_desktop_defaults_to_personal_ollama_settings_without_starting_qwen_sidecar(monkeypatch):
     from desktop import configure_local_models, start_packaged_gpu_sidecar
 
-    names = ("IALP_LOCAL_TEXT_MODEL", "IALP_VISION_MODEL")
+    names = ("IALP_LOCAL_TEXT_MODEL", "IALP_VISION_MODEL", "IALP_PERSONAL_MODE", "IALP_DEFAULT_TEXT_MODEL", "IALP_AUTO_GPU")
     previous = {name: os.environ.get(name) for name in names}
     try:
         for name in names:
             monkeypatch.delenv(name, raising=False)
         configure_local_models()
-        assert os.environ["IALP_LOCAL_TEXT_MODEL"] == "qwen3.5:9b"
-        assert os.environ["IALP_VISION_MODEL"] == "qwen3-vl:8b-instruct"
+        assert "IALP_LOCAL_TEXT_MODEL" not in os.environ
+        assert os.environ["IALP_DEFAULT_TEXT_MODEL"] == "qwen3.5:4b"
+        assert os.environ["IALP_PERSONAL_MODE"] == "1"
+        assert os.environ["IALP_VISION_MODEL"] == "qwen3.5:4b"
         assert start_packaged_gpu_sidecar() is None
     finally:
         for name, value in previous.items():

@@ -45,6 +45,16 @@ def _seed_web_demo(db):
 
 
 def initialize_database() -> None:
+    _initialize_database()
+    from .cloud_ai import personal_mode
+    if personal_mode():
+        with SessionLocal() as db:
+            for user in db.scalars(select(User).where(User.role == Role.ADVISOR)):
+                user.role, user.is_advisor = Role.TEACHER, True
+            db.commit()
+
+
+def _initialize_database() -> None:
     Base.metadata.create_all(engine)
     upgrade_schema()
     with SessionLocal() as db:
@@ -78,7 +88,7 @@ def initialize_database() -> None:
             # add a demo account to an unrelated/institutional user database.
             demo_emails = {"admin@ialp.local", "teacher@ialp.local", "student@ialp.local"}
             existing_emails = {user.email for user in existing_users}
-            has_advisor = any(user.role == Role.ADVISOR for user in existing_users)
+            has_advisor = any(user.can_advise for user in existing_users)
             if demo_emails.issubset(existing_emails) and not has_advisor:
                 admin_id = next(user.id for user in existing_users if user.email == "admin@ialp.local")
                 db.add(User(email="advisor@ialp.local", full_name="Demo Academic Advisor", password_hash=hash_password("Advisor123!"), role=Role.ADVISOR, created_by_id=admin_id))

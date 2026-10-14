@@ -39,6 +39,9 @@ def me(user: CurrentUser):
 
 @router.post("/logout", status_code=204)
 def logout(user: CurrentUser, db: DB):
+    from ..shared_campus import connections
+    campus = connections.pop(user.id, None)
+    if campus: campus.close()
     db.execute(delete(Session).where(Session.user_id == user.id))
     db.add(AuditLog(actor_id=user.id, action="auth.logout", target_type="user", target_id=str(user.id)))
     db.commit()

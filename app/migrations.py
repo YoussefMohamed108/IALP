@@ -56,6 +56,8 @@ def upgrade_schema() -> None:
     existing_indexes = {index["name"] for table in ("content_documents", "ai_jobs", "audit_logs")
                         if table in tables for index in inspector.get_indexes(table)}
     with engine.begin() as connection:
+        if user_columns and "is_advisor" not in user_columns:
+            connection.execute(text("ALTER TABLE users ADD COLUMN is_advisor BOOLEAN DEFAULT FALSE NOT NULL"))
         for name, ddl in missing:
             connection.execute(text(f"ALTER TABLE content_documents ADD COLUMN {name} {ddl}"))
         for name, ddl in chunk_missing:
@@ -67,8 +69,11 @@ def upgrade_schema() -> None:
             if assistant_columns and name not in assistant_columns:
                 connection.execute(text(f"ALTER TABLE assistant_preferences ADD COLUMN {name} {ddl}"))
         for table, additions in {
+            "cloud_ai_settings": {"vision_provider": "VARCHAR(20) DEFAULT 'auto' NOT NULL",
+                                  "local_vision_model": "VARCHAR(200) DEFAULT '' NOT NULL"},
             "assistant_conversations": {"context_document_ids": "JSON", "context_attachment_ids": "JSON"},
-            "ai_job_attachments": {"visual_status": "VARCHAR(32) DEFAULT 'unknown' NOT NULL", "visual_detail": "TEXT DEFAULT '' NOT NULL"},
+            "ai_job_attachments": {"visual_status": "VARCHAR(32) DEFAULT 'unknown' NOT NULL", "visual_detail": "TEXT DEFAULT '' NOT NULL",
+                                   "is_retained": "BOOLEAN DEFAULT TRUE NOT NULL"},
         }.items():
             columns = {column["name"] for column in inspector.get_columns(table)} if table in tables else set()
             for name, ddl in additions.items():

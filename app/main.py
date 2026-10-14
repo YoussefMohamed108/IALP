@@ -22,7 +22,7 @@ from .routers import activities, advisors, analytics, assistant, audit, auth, co
 from .seed import initialize_database
 from .telemetry import http_metrics
 from .startup import startup_status
-from .routers import web_tasks
+from .routers import web_tasks, campus
 
 
 STATIC_DIR = BASE_DIR / "app" / "static"
@@ -46,6 +46,10 @@ async def lifespan(_app: FastAPI):
         await web_tasks.close_tasks()
         await close_service_client()
         await close_cache()
+        from .shared_campus import connections
+        for client in list(connections.values()):
+            client.close()
+        connections.clear()
 
 
 def create_app() -> FastAPI:
@@ -66,12 +70,18 @@ def create_app() -> FastAPI:
     app.include_router(knowledge.router)
     app.include_router(llm_settings.router)
     app.include_router(web_tasks.router)
+    app.include_router(campus.router)
+
+    @app.get("/project", include_in_schema=False)
+    def project_guide():
+        return FileResponse(STATIC_DIR / "project-guide.html")
 
     @app.exception_handler(RequestValidationError)
     async def safe_validation_error(request: Request, exc: RequestValidationError):
         # Never echo a settings request body or raw submitted credential.
-        if request.url.path.startswith("/api/llm/cloud-settings"):
-            return JSONResponse(status_code=422, content={"detail": "Invalid AI settings. Check the model IDs and use a text API key."})
+        if request.url.path.startswith(("/api/llm/cloud-settings", "/api/campus")):
+            detail = "Invalid campus details. Check the email, password length and record fields." if request.url.path.startswith("/api/campus") else "Invalid AI settings. Check the model IDs and use a text API key."
+            return JSONResponse(status_code=422, content={"detail": detail})
         from fastapi.exception_handlers import request_validation_exception_handler
         return await request_validation_exception_handler(request, exc)
 

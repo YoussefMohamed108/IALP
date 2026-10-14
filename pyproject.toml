@@ -1,0 +1,18 @@
+[tool.ruff]
+target-version = "py313"
+extend-exclude = [
+    "data", "output", "tmp", "build*", "dist*", "graphify-out",
+    "deployment/private", "deployment/project-guide", "deployment/web-site",
+    "tests/test_uploads",
+]
+
+[tool.ruff.lint]
+# Start with objective cleanup checks; do not restyle the whole dirty worktree.
+select = ["F401", "F811"]
+
+[tool.ruff.lint.per-file-ignores]
+# These files are SHA-256 locked by completed engagement-study protocols.
+# Keep their exact bytes so the experiment remains independently verifiable.
+"scripts/prepare_engagement_facial_sequences.py" = ["F401"]
+"scripts/train_engagement_balanced.py" = ["F401"]
+"scripts/train_engagement_facial_study.py" = ["F401"]

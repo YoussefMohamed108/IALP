@@ -40,6 +40,8 @@ CREATE TABLE cloud_ai_settings (
 	enabled BOOLEAN NOT NULL,
 	text_model VARCHAR(100) NOT NULL,
 	vision_model VARCHAR(100) NOT NULL,
+	vision_provider VARCHAR(20) DEFAULT 'auto' NOT NULL,
+	local_vision_model VARCHAR(200) DEFAULT '' NOT NULL,
 	api_key_encrypted TEXT,
 	updated_by_id INTEGER,
 	updated_at TIMESTAMP WITH TIME ZONE NOT NULL,

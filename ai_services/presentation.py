@@ -7,8 +7,8 @@ import copy
 import json
 import re
 
-from .gpu_backend import ModelBackendError
-from .model_tasks import _content_terms, _numbers_supported
+from .generation_common import ModelBackendError
+from .grounding import _content_terms, _numbers_supported
 
 
 def translate_arabic(original, backend):

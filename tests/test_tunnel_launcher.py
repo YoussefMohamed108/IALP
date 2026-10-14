@@ -1,6 +1,5 @@
 """No real tunnels or deployments are started by these unit tests."""
 import json
-from pathlib import Path
 
 import pytest
 
@@ -41,6 +40,16 @@ def test_reconnect_only_when_origin_changed_or_public_api_unhealthy(tmp_path):
     assert launcher.needs_deployment(config, "https://changed-host.trycloudflare.com", website_healthy=True)
     config.write_text("broken json")
     assert launcher.needs_deployment(config, origin, website_healthy=True)
+
+
+def test_project_guide_mode_cannot_be_overwritten_by_legacy_tunnel(tmp_path, monkeypatch):
+    (tmp_path / "deployment").mkdir()
+    (tmp_path / "deployment/site-mode.json").write_text(json.dumps({"mode":"guide"}))
+    monkeypatch.setattr(launcher, "ensure_backend", lambda *args: pytest.fail("Guide must not start a website backend"))
+    with pytest.raises(launcher.LaunchError, match="project guide"):
+        launcher.run_startup(tmp_path)
+    with pytest.raises(launcher.LaunchError, match="project guide"):
+        launcher.deployment_commands(tmp_path, "https://unused.trycloudflare.com")
 
 
 def test_project_discovery_supports_spaces_and_never_uses_working_directory(tmp_path):

@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import Integer, cast, func, select
 
 from ..dependencies import DB, require_roles
 from ..models import (
     AdvisorAssignment, AIJob, Course, CourseConcept, Enrollment, EngagementObservation,
     LearningInteraction, ModelFeedback, RecommendationEvent, RiskAssessment, Role, StudentConceptState,
-    StudentProfile, TutorMessage, User,
+    StudentProfile, User,
 )
 
 
@@ -18,9 +18,12 @@ router = APIRouter(prefix="/api/analytics", tags=["analytics"])
 def student_analytics(db: DB, actor: User = Depends(require_roles(Role.ADMIN, Role.TEACHER, Role.ADVISOR))):
     filters = (User.role == Role.STUDENT, User.is_active.is_(True))
     query = select(User, StudentProfile).outerjoin(StudentProfile, StudentProfile.student_id == User.id).where(*filters)
+    is_advisee = select(AdvisorAssignment.id).where(AdvisorAssignment.advisor_id == actor.id, AdvisorAssignment.student_id == User.id).correlate(User).exists()
     if actor.role == Role.TEACHER:
-        query = query.join(Enrollment, Enrollment.student_id == User.id).join(Course, Course.id == Enrollment.course_id).where(Course.teacher_id == actor.id).distinct()
-    if actor.role == Role.ADVISOR:
+        enrolled = select(Enrollment.student_id).join(Course).where(Course.teacher_id == actor.id)
+        advised = select(AdvisorAssignment.student_id).where(AdvisorAssignment.advisor_id == actor.id)
+        query = query.where(User.id.in_(enrolled) | (User.id.in_(advised) if actor.can_advise else False))
+    if actor.can_advise:
         latest_assessment_id = (
             select(RiskAssessment.id)
             .where(RiskAssessment.student_id == User.id, RiskAssessment.requested_by_id == actor.id)
@@ -29,22 +32,21 @@ def student_analytics(db: DB, actor: User = Depends(require_roles(Role.ADMIN, Ro
             .correlate(User)
             .scalar_subquery()
         )
-        query = (
-            select(User, StudentProfile, RiskAssessment)
-            .outerjoin(StudentProfile, StudentProfile.student_id == User.id)
-            .join(AdvisorAssignment, AdvisorAssignment.student_id == User.id)
-            .outerjoin(RiskAssessment, RiskAssessment.id == latest_assessment_id)
-            .where(*filters, AdvisorAssignment.advisor_id == actor.id)
-        )
+        query = query.add_columns(is_advisee, RiskAssessment).outerjoin(RiskAssessment, RiskAssessment.id == latest_assessment_id)
+        if actor.role == Role.ADVISOR:
+            query = query.where(is_advisee)
         rows = db.execute(query).all()
     else:
-        rows = [(student, profile, None) for student, profile in db.execute(query)]
+        rows = [(student, profile, False, None) for student, profile in db.execute(query)]
     result = []
-    for student, profile, latest in rows:
-        risk = float(profile.dropout_risk) if profile and actor.role == Role.ADVISOR else None
+    for student, profile, can_assess, latest in rows:
+        risk = (float(latest.risk_probability) if latest else float(profile.dropout_risk) if profile else None) if can_assess else None
+        if not can_assess:
+            latest = None
         engagement = float(profile.engagement_index) if profile else 1.0
         risk_level = "restricted" if risk is None else "high" if risk >= 0.65 else "medium" if risk >= 0.35 else "low"
         result.append({"student_id": student.id, "name": student.full_name, "email": student.email, "risk": round(risk, 3) if risk is not None else None, "risk_level": risk_level, "engagement": round(engagement, 3), "knowledge_state": (profile.knowledge_state or {}) if profile else {}, "top_factors": latest.explanations if latest else [], "assessed_at": latest.created_at if latest else None, "model_version": latest.model_version if latest else None})
+        result[-1]["can_assess"] = bool(can_assess)
     result.sort(key=lambda item: item["risk"] if item["risk"] is not None else -1, reverse=True)
     visible_risks = [item["risk"] for item in result if item["risk"] is not None]
     return {"students": result, "summary": {"total": len(result), "high_risk": sum(item["risk_level"] == "high" for item in result), "average_risk": round(sum(visible_risks) / len(visible_risks), 3) if visible_risks else None}}
@@ -55,6 +57,11 @@ def live_student_model(db: DB, actor: User = Depends(require_roles(Role.ADMIN, R
     target_id = actor.id if actor.role == Role.STUDENT else student_id
     if target_id is None:
         return {"student_id": None, "concepts": [], "recent_interactions": []}
+    if actor.role != Role.ADMIN and target_id != actor.id:
+        taught = db.scalar(select(Enrollment.id).join(Course).where(Enrollment.student_id == target_id, Course.teacher_id == actor.id)) if actor.role == Role.TEACHER else None
+        advised = db.scalar(select(AdvisorAssignment.id).where(AdvisorAssignment.student_id == target_id, AdvisorAssignment.advisor_id == actor.id)) if actor.can_advise else None
+        if not taught and not advised:
+            raise HTTPException(403, "Student is outside your teaching or advising scope")
     if course_id is not None:
         from ..access import require_course_access
         require_course_access(course_id, actor, db)

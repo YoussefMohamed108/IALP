@@ -4,6 +4,19 @@
 
 The desktop build is a local shell around the same FastAPI application used by the web deployment. The first release is a modular monolith for simple development, while every AI module already crosses a service boundary through `app/model_gateway.py`. This lets the team move a module to its own container without changing the browser application or role logic.
 
+The current desktop/shared-campus topology and its limitations are described in [DESKTOP_SUPABASE_RELEASE.md](docs/DESKTOP_SUPABASE_RELEASE.md). Sections describing the older PC-backed website and separate advisor role are historical compatibility paths, not a new change to the three-role shared-campus design.
+
+### Source boundaries after the 14 October refactor
+
+- `app/access.py` owns local course read/management guards and role-scoped listing queries. Advising assignments never grant lecturer management of another lecturer's course.
+- `app/assistant_routing.py` parses slash commands and chooses tools; API endpoints still check permissions separately before execution. Existing router helper imports remain compatible.
+- `ai_services/generation_common.py` owns the common error type, JSON parser and untrusted-document policy without evaluating GPU configuration.
+- `ai_services/grounding.py` owns the existing conservative lexical, quantity, mapping and negation guards. These are not semantic-entailment accuracy scores.
+- `ai_services/summary_generation.py` owns grounded summaries and bounded field repairs. `model_tasks.summarize()` preserves request-scoped backend selection.
+- `app/static/ui-utils.js`, `api-client.js`, `tool-results.js` and `llm-settings.js` separate formatting, requests/job polling, safe result rendering and model settings from `app.js`. Deferred script order is intentional; these are classic scripts sharing the existing portal state, not a new framework or bundler.
+
+The web frontend builder and PyInstaller spec include these static modules through the existing asset-copy rules. The project guide remains a separately allow-listed static site. No database migration or model checkpoint replacement is part of this refactor.
+
 ```text
 HTML/CSS/JavaScript dashboard
              |

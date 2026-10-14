@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>IALP — Intelligent Adaptive Learning Platform</title>
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="#254d41"/>
+  <rect x="144" y="166" width="40" height="180" rx="8" fill="#f7f8f5"/>
+  <polygon points="218,346 288,166 326,166 396,346 351,346 307,221 263,346" fill="#f7f8f5"/>
+  <rect x="267" y="287" width="80" height="28" rx="7" fill="#e3b743"/>
+  <polygon points="397,83 407,111 435,121 407,131 397,159 387,131 359,121 387,111" fill="#e3b743"/>
+</svg>

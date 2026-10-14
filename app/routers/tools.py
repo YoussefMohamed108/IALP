@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from ..access import require_course_access
 from ..ai_progress import publish_progress
+from ..attachment_policy import retain_ai_attachments
 from ..config import settings
 from ..dependencies import CurrentUser, DB
 from ..document_ingestion import IngestedDocument, ingest_upload, remove_ingested_files
@@ -44,10 +45,16 @@ def privacy_safe_input(slug: str, payload: dict) -> dict:
             "course_id": payload.get("course_id"),
             "consent": bool(payload.get("consent")),
             "signals": payload.get("signals") or {},
-            "snapshot_provided": bool(payload.get("image_base64")),
+            "snapshot_provided": bool(payload.get("image_base64") or payload.get("image_frames_base64")),
         }
     if slug != "plagiarism-detector":
-        return payload
+        stored = {key: value for key, value in payload.items() if key not in {"documents", "history", "image_base64"}}
+        if payload.get("documents"):
+            stored["documents"] = [{"name": doc.get("name", "lecture"),
+                                    "text_characters": len(str(doc.get("text", ""))),
+                                    "text_sha256": hashlib.sha256(str(doc.get("text", "")).encode()).hexdigest()}
+                                   for doc in payload["documents"]]
+        return stored
     text = str(payload.get("text") or "")
     return {
         "submission_name": payload.get("submission_name", "Pasted submission"),
@@ -95,14 +102,14 @@ def add_course_originality_references(slug: str, payload: dict, course_id: int |
 
 @router.get("")
 def list_tools(user: CurrentUser):
-    return [{"slug": tool.slug, "name": tool.name, "description": tool.description, "icon": tool.icon, "attachment_types": ["pdf", "pptx", "docx"]} for tool in TOOLS if user.role in tool.roles]
+    return [{"slug": tool.slug, "name": tool.name, "description": tool.description, "icon": tool.icon, "attachment_types": ["pdf", "pptx", "docx"]} for tool in TOOLS if (user.can_advise if tool.slug == "dropout-predictor" else user.role in tool.roles)]
 
 
 def validate_tool_access(slug: str, user: CurrentUser, db: DB, course_id: int | None = None):
     tool = TOOL_MAP.get(slug)
     if not tool:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "AI module not found")
-    if user.role not in tool.roles:
+    if not (user.can_advise if slug == "dropout-predictor" else user.role in tool.roles):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "This tool is not available for your role")
     from ..startup import startup_status
     from ..llm_preferences import LLM_TOOLS, get_llm_preference
@@ -124,6 +131,11 @@ def validate_tool_access(slug: str, user: CurrentUser, db: DB, course_id: int | 
 async def execute_tool(slug: str, payload: ToolRunRequest, user: CurrentUser, db: DB):
     reject_if_limited(f"ai:{user.id}", limit=30, window_seconds=60)
     validate_tool_access(slug, user, db, payload.course_id)
+    if slug == "dropout-predictor":
+        from ..models import AdvisorAssignment
+        if not db.scalar(select(AdvisorAssignment.id).where(AdvisorAssignment.advisor_id == user.id,
+                AdvisorAssignment.student_id == payload.input.get("student_id"))):
+            raise HTTPException(403, "Select one of your assigned advisees. Risk assessment is not available for other students.")
     if slug == "plagiarism-detector" and not str(payload.input.get("text") or "").strip():
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Paste submission text or upload the submission as the first attachment")
     model_payload = add_course_originality_references(slug, payload.input, payload.course_id, db)
@@ -160,6 +172,8 @@ async def execute_tool_with_attachments(
 ):
     reject_if_limited(f"ai:{user.id}", limit=30, window_seconds=60)
     validate_tool_access(slug, user, db, course_id)
+    if slug == "dropout-predictor":
+        raise HTTPException(422, "Use the assigned-student risk assessment form. Lecture attachments cannot provide a student risk assessment.")
     if not files:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose at least one attachment")
     if len(files) > settings.max_tool_attachments:
@@ -193,7 +207,7 @@ async def execute_tool_with_attachments(
         db.flush()
         for document in documents:
             db.add(AIJobAttachment(job_id=job.id, original_name=document.original_name, storage_key=document.storage_key, mime_type=document.mime_type, size_bytes=document.size_bytes, checksum_sha256=document.checksum_sha256, extracted_characters=len(document.text), section_count=document.section_count, image_count=document.image_count,
-                                  visual_status=document.visual_status, visual_detail=document.visual_detail))
+                                  visual_status=document.visual_status, visual_detail=document.visual_detail, is_retained=retain_ai_attachments()))
         db.add(AuditLog(actor_id=user.id, action="ai_tool.run_with_attachments", target_type="ai_job", target_id=str(job.id), details={"module": slug, "course_id": course_id, "attachment_count": len(documents)}))
         persist_learning_result(slug, model_payload, result, course_id, student_id, db)
         db.commit()
@@ -202,6 +216,7 @@ async def execute_tool_with_attachments(
             "module": slug,
             "source": source,
             "latency_ms": latency,
+            "attachment_notice": "AI uploads are deleted after processing. Reattach them for a new lecture-based request." if not retain_ai_attachments() else "",
             "result": result,
             "attachments": [{"name": document.original_name, "mime_type": document.mime_type, "size_bytes": document.size_bytes, "characters": len(document.text), "sections": document.section_count, "images": document.image_count, "status": "extracted", "visual_status": document.visual_status, "visual_detail": document.visual_detail} for document in documents],
         }
@@ -210,5 +225,7 @@ async def execute_tool_with_attachments(
         remove_ingested_files(documents)
         raise
     finally:
+        if not retain_ai_attachments():
+            remove_ingested_files(documents)
         for file in files:
             await file.close()

@@ -1,0 +1,15 @@
+title = "IALP source publication secret checks"
+
+[extend]
+useDefault = true
+
+# Supabase publishable keys are intentionally shipped to desktop clients.
+# Scope this exception to the campus adapter, this rule, and this public prefix.
+# Never allow sb_secret_, service-role JWTs or general credential/test patterns.
+# https://supabase.com/docs/guides/getting-started/api-keys
+[[allowlists]]
+targetRules = ["generic-api-key"]
+description = "Public campus publishable key; Auth and RLS still control data access"
+condition = "AND"
+paths = ['''^app/shared_campus\.py$''']
+regexes = ['''^sb_publishable_[A-Za-z0-9_-]+$''']

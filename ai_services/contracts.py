@@ -399,10 +399,22 @@ class EngagementRequest(BaseModel):
     consent: bool = False
     image_base64: str | None = Field(default=None, max_length=3_000_000)
     image_frames_base64: list[str] | None = Field(default=None, max_length=8)
+    image_frame_timestamps_ms: list[float] | None = Field(default=None, min_length=8, max_length=8)
     signals: EngagementSignals = Field(default_factory=EngagementSignals)
 
     @model_validator(mode="after")
     def require_observation(self):
+        if self.image_frame_timestamps_ms is not None:
+            import math
+            times = self.image_frame_timestamps_ms
+            if not self.image_frames_base64 or len(self.image_frames_base64) != 8:
+                raise ValueError("A timed camera sample requires exactly eight frames")
+            if any(not math.isfinite(value) or value < 0 for value in times):
+                raise ValueError("Camera timestamps must be finite and nonnegative")
+            if not 8000 <= times[-1] - times[0] <= 10000:
+                raise ValueError("Camera samples must span about nine seconds")
+            if any(not 700 <= end - start <= 1800 for start, end in zip(times, times[1:])):
+                raise ValueError("Camera frames must be sampled at evenly spaced times")
         if self.consent and not (
             self.image_base64 or self.image_frames_base64
             or self.signals.active_seconds > 0 or self.signals.idle_seconds > 0

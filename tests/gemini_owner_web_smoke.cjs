@@ -19,7 +19,7 @@ const { chromium, expect } = require('C:/Users/yousu/.cache/codex-runtimes/codex
         const setup = page.getByRole('button', {name: 'Configure Gemini API', exact: true});
         if (privateOwner) {
           await expect(setup).toBeVisible();
-          const provider = page.getByRole('combobox', {name: /^Provider/});
+          const provider = page.getByRole('combobox', {name: 'Text provider', exact: true});
           await expect(provider).toBeEnabled();
           await provider.selectOption('ollama');
           await expect(page.locator('#llmModel')).toBeEnabled();
@@ -30,12 +30,21 @@ const { chromium, expect } = require('C:/Users/yousu/.cache/codex-runtimes/codex
           await setup.click();
           await expect(page.getByLabel('Replace Gemini API key', {exact: true})).toBeVisible();
           await expect(page.getByLabel('Replace Gemini API key', {exact: true})).toBeEditable();
-          await expect(page.getByRole('button', {name: 'Save Gemini for all accounts', exact: true})).toBeEnabled();
+          await expect(page.getByRole('button', {name: 'Save text and vision settings', exact: true})).toBeEnabled();
+          const vision = page.getByRole('combobox', {name: 'Vision provider', exact: true});
+          await expect(vision).toBeEnabled();
+          await vision.selectOption('ollama');
+          await expect(page.getByRole('combobox', {name: 'Installed local vision model', exact: true})).toBeEnabled();
+          await expect(page.getByRole('combobox', {name: 'Installed local vision model', exact: true}).getByRole('option')).not.toHaveCount(1);
+          await expect(provider).toHaveValue('gemini');
+          await expect(page.getByLabel('Gemini vision model', {exact: true})).toBeHidden();
+          console.log('PASS Gemini text and PC-local vision can be selected independently without saving');
           console.log('PASS owner can switch back to Gemini key setup without saving');
         } else {
           await expect(page.locator('#llmOwnerHint')).toHaveText(/private owner.*demo Admin/i);
           await expect(setup).toBeHidden();
-          await expect(page.getByRole('combobox', {name: /^Provider/})).toBeDisabled();
+          await expect(page.getByRole('combobox', {name: 'Text provider', exact: true})).toBeDisabled();
+          await expect(page.getByRole('combobox', {name: 'Vision provider', exact: true})).toBeDisabled();
           console.log('PASS demo Admin remains locked with an explanatory message');
         }
       } finally { await context.close(); }

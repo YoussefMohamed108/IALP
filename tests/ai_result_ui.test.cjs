@@ -3,14 +3,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..');
-const script = fs.readFileSync(path.join(root, 'app/static/app.js'), 'utf8');
+const script = fs.readFileSync(path.join(root, 'app/static/tool-results.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'app/static/app.css'), 'utf8');
-const start = script.indexOf('function renderToolResult(');
-const end = script.indexOf('\nfunction renderToolAttachments(', start);
-assert(start >= 0 && end > start);
 const escapeHtml = (value) => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 const label = (value) => String(value ?? '').replaceAll('_', ' ');
-const render = new Function('escapeHtml', 'label', `${script.slice(start, end)}; return renderToolResult;`)(escapeHtml, label);
+const render = new Function('escapeHtml', 'label', `${script}; return renderToolResult;`)(escapeHtml, label);
 
 const summary = render('slide-summarizer', { summary: 'A grounded summary.', key_points: ['Point'], study_cards: [{ question: 'Q?', answer: 'A.' }], degraded: true }, 'degraded-baseline');
 assert.match(summary, /Limited/);

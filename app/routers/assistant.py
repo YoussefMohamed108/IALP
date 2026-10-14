@@ -12,11 +12,16 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from ..access import require_course_access
+from ..assistant_routing import (
+    CHAT_COMMANDS as CHAT_COMMANDS, DEDICATED_COMMANDS as DEDICATED_COMMANDS,
+    parse_tool_command, route_tools, route_prompt as route_prompt,
+)
 from ..ai_progress import publish_progress, check_cancelled
 from ..assistant_memory import require_conversation, remember_learning_preference, context_attachments, reuse_documents, selected_course_documents
 from ..config import settings
 from ..dependencies import CurrentUser, DB
 from ..document_ingestion import IngestedDocument, ingest_upload, remove_ingested_files
+from ..attachment_policy import retain_ai_attachments
 from ..learning_runtime import add_course_context, persist_learning_result, prepare_learning_payload
 from ..llm_preferences import get_llm_preference
 from ..model_gateway import run_tool
@@ -28,14 +33,6 @@ from .tools import execute_tool, execute_tool_with_attachments, validate_tool_ac
 
 router = APIRouter(prefix="/api/assistant", tags=["academic assistant"])
 Style = Literal["balanced", "concise", "step_by_step", "exam_focus"]
-CHAT_COMMANDS = {
-    "quiz": "quiz-generator", "quiz-generator": "quiz-generator", "mcq": "quiz-generator", "mcqs": "quiz-generator",
-    "summary": "slide-summarizer", "summarize": "slide-summarizer", "slide-summarizer": "slide-summarizer", "slides": "slide-summarizer",
-    "tutor": "tutoring-chatbot", "ask": "tutoring-chatbot", "tutoring-chatbot": "tutoring-chatbot",
-}
-DEDICATED_COMMANDS = frozenset({"grader", "automated-grader", "originality", "plagiarism-detector", "engagement", "engagement-detector", "dropout", "dropout-predictor", "path", "path-recommender", "adaptive", "adaptive-difficulty"})
-
-
 class ChatRequest(BaseModel):
     course_id: int = Field(gt=0)
     prompt: str = Field(min_length=2, max_length=4_000)
@@ -127,49 +124,6 @@ def rename_conversation(ident: str, payload: ConversationRename, user: CurrentUs
     row.title = payload.title.strip() or "New chat"
     db.commit()
     return _conversation_json(row)
-
-
-def parse_tool_command(prompt: str) -> tuple[str | None, str]:
-    """A leading slash explicitly selects a chat tool; other slashes are ordinary text."""
-    stripped = prompt.strip()
-    if not stripped.startswith("/"):
-        return None, stripped
-    match = re.match(r"^/([a-z][a-z0-9-]*)(?:\s+|$)", stripped, re.I)
-    command = match.group(1).casefold() if match else ""
-    if command in DEDICATED_COMMANDS:
-        raise HTTPException(422, f"/{command} uses the dedicated controls below the chat; it cannot run as a chat command.")
-    slug = CHAT_COMMANDS.get(command)
-    if slug is None:
-        raise HTTPException(422, "Unknown chat command. Use /quiz, /summary, or /tutor, or remove the leading slash for automatic selection.")
-    request = stripped[match.end():].strip()
-    if not request:
-        request = {
-            "quiz-generator": "Make 5 MCQs based on the course lecture material",
-            "slide-summarizer": "Summarize the course lecture material",
-        }.get(slug, "")
-    if not request:
-        raise HTTPException(422, "Add a question after /tutor.")
-    return slug, request
-
-
-def route_tools(prompt: str, role: Role) -> list[str]:
-    selected, prompt = parse_tool_command(prompt)
-    if selected:
-        return [selected]
-    text = prompt.casefold()
-    wants_summary = bool(re.search(r"\b(?:summari[sz]e|summary|study cards|key points|condense)\b", text))
-    wants_quiz = bool(re.search(r"\b(?:quiz|mcqs?|multiple.choice|practice questions|generate questions|create questions|make questions)\b", text))
-    selected = []
-    if wants_summary:
-        selected.append("slide-summarizer")
-    if wants_quiz and role in {Role.ADMIN, Role.TEACHER, Role.STUDENT}:
-        selected.append("quiz-generator")
-    return selected or ["tutoring-chatbot"]
-
-
-def route_prompt(prompt: str, role: Role) -> str:
-    """Retain the single-tool helper for callers that need just the first route."""
-    return route_tools(prompt, role)[0]
 
 
 def _style(user, db):
@@ -376,7 +330,7 @@ async def _respond(course_id: int, prompt: str, files: list[UploadFile], user, d
         conversation.context_job_id = output["job_id"]
         conversation.context_document_ids, conversation.context_attachment_ids = [], None
     if output.get("attachments"):
-        result = {**result, "visual_documents": output["attachments"]}
+        result = {**result, "visual_documents": output["attachments"], "attachment_notice": output.get("attachment_notice", "")}
     if slug == "tutoring-chatbot":
         answer = result.get("answer", "No answer was generated.")
     elif slug == "slide-summarizer":
@@ -438,6 +392,8 @@ async def _respond_combined(course_id, prompt, files, slugs, history, user, db, 
             {"name": document.original_name, "visual_status": document.visual_status, "visual_detail": document.visual_detail}
             for document in documents
         ]}
+        if new_documents and not retain_ai_attachments():
+            combined["attachment_notice"] = "AI uploads are deleted after processing. Reattach them for a new lecture-based request."
         job = AIJob(module="assistant-combined", requested_by_id=user.id, course_id=course_id,
                     input_data={"prompt": prompt, "tools": slugs, "attachments": [
                         {"name": document.original_name, "checksum_sha256": document.checksum_sha256, "extracted_characters": len(document.text)} for document in documents]},
@@ -448,7 +404,7 @@ async def _respond_combined(course_id, prompt, files, slugs, history, user, db, 
             db.add(AIJobAttachment(job_id=job.id, original_name=document.original_name, storage_key=document.storage_key,
                                    mime_type=document.mime_type, size_bytes=document.size_bytes, checksum_sha256=document.checksum_sha256,
                                    extracted_characters=len(document.text), section_count=document.section_count, image_count=document.image_count,
-                                   visual_status=document.visual_status, visual_detail=document.visual_detail))
+                                   visual_status=document.visual_status, visual_detail=document.visual_detail, is_retained=retain_ai_attachments()))
         db.add(AuditLog(actor_id=user.id, action="ai_assistant.run_combined", target_type="ai_job", target_id=str(job.id),
                         details={"modules": slugs, "course_id": course_id, "attachment_count": len(documents)}))
         answer = "Your summary and practice questions are ready below." if not errors else "Some requested tools completed; see the results and the reported issues below."
@@ -464,6 +420,8 @@ async def _respond_combined(course_id, prompt, files, slugs, history, user, db, 
             remove_ingested_files(new_documents)
         raise
     finally:
+        if not retain_ai_attachments():
+            remove_ingested_files(new_documents)
         for file in files:
             await file.close()
 

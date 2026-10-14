@@ -6,7 +6,6 @@ from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
 from ..access import require_course_access
-from ..config import settings
 from ..cloud_storage import restore_upload, discard_upload
 from ..dependencies import CurrentUser, DB, require_roles
 from ..document_ingestion import chunk_text, classify_chunk, extract_document_with_vision, store_upload

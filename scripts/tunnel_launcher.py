@@ -85,6 +85,7 @@ def find_project_root(executable):
 
 def deployment_commands(root, origin):
     root = Path(root)
+    require_portal_mode(root)
     link = read_json(root / "deployment/web-site/.vercel/project.json", {})
     if not isinstance(link, dict) or not all(
         isinstance(link.get(field), str) and re.fullmatch(prefix + r"[A-Za-z0-9]+", link[field])
@@ -100,6 +101,12 @@ def deployment_commands(root, origin):
               "vercel", "deploy", "--prod", "--yes", "--scope", link["orgId"],
               "--cwd", str(root / "deployment/web-site")]
     return [build, deploy]
+
+
+def require_portal_mode(root):
+    mode = read_json(Path(root) / "deployment/site-mode.json", {})
+    if isinstance(mode, dict) and mode.get("mode") == "guide":
+        raise LaunchError("The website is now a project guide; a tunnel is no longer needed. Open IALP.exe for local study tools. This launcher will not overwrite the guide.")
 
 
 def wait_for(check, *, timeout, detail):
@@ -273,6 +280,7 @@ def ensure_tunnel(root, emit):
 
 def run_startup(root, emit=print):
     root = Path(root)
+    require_portal_mode(root)
     if not (root / ".venv/Scripts/python.exe").is_file():
         raise LaunchError("The project Python environment is missing. Keep the launcher with the original IALP project.")
     with startup_lock(root):

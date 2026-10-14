@@ -57,7 +57,7 @@ def context_attachments(conversation, user, db, *, all_attachments=False):
     # Revalidate ownership, not merely a guessable job id.
     items = list(db.scalars(select(AIJobAttachment).join(AIJob, AIJobAttachment.job_id == AIJob.id).where(
         AIJob.id == conversation.context_job_id, AIJob.requested_by_id == user.id,
-        AIJob.course_id == conversation.course_id).order_by(AIJobAttachment.id).limit(settings.max_tool_attachments)))
+        AIJob.course_id == conversation.course_id, AIJobAttachment.is_retained.is_(True)).order_by(AIJobAttachment.id).limit(settings.max_tool_attachments)))
     return items if all_attachments or conversation.context_attachment_ids is None else [item for item in items if item.id in conversation.context_attachment_ids]
 
 

@@ -41,7 +41,7 @@ def artifact(path: Path, *, hash_file: bool = True) -> dict:
 def export_engagement() -> Path:
     import torch
 
-    from ai_services.engagement_model import EngagementNet, IMAGE_SIZE, TEMPORAL_FRAMES, TemporalEngagementNet
+    from ai_services.engagement_model import EngagementNet, IMAGE_SIZE, TemporalEngagementNet
     from ai_services.engagement_video_model import EngagementVideoNet
 
     state_path = MODELS / "engagement" / "model.pt"

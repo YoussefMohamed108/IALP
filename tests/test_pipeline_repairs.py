@@ -1,5 +1,5 @@
 """Source-grounded regressions for the failures found in the real lecture trial."""
-import json
+import re
 from io import BytesIO
 
 from PIL import Image, ImageDraw
@@ -212,12 +212,15 @@ def test_summary_covers_each_source_when_point_budget_allows(monkeypatch):
         enabled = supports_schema = strict_errors = True
         model_version = "coverage-test"
         calls = 0
-        def generate_json(self, **_kwargs):
+        def generate_json(self, *, user_prompt, **_kwargs):
             self.calls += 1
             if self.calls == 1:
                 return {"summary": TEXT, "key_points": [TEXT, other], "key_point_sources": [{"point_index": 0, "evidence_id": "s0"}, {"point_index": 1, "evidence_id": "s0"}],
                         "study_cards": [{"front": "What maps coordinates?", "back": TEXT, "evidence_id": "s0"}], "sources": [], "grounded": True}
-            return {"key_points": [third], "key_point_sources": [{"point_index": 0, "evidence_id": "s1"}]}
+            # Evidence IDs are server-owned and may shift when another source
+            # supplies several facts; bind the fake repair to its real source.
+            evidence_id = re.search(r'<evidence id="([^"]+)" source="b.pdf"', user_prompt).group(1)
+            return {"key_points": [third], "key_point_sources": [{"point_index": 0, "evidence_id": evidence_id}]}
     backend = Backend()
     monkeypatch.setattr(model_tasks, "get_backend", lambda: backend)
     result = model_tasks.summarize(SummaryRequest(documents=[{"name": "a.pdf", "text": TEXT + " " + other}, {"name": "b.pdf", "text": third}], max_key_points=2, max_study_cards=1))

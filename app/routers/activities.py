@@ -6,9 +6,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import joinedload
 
-from ..access import require_course_access
+from ..access import require_course_access, visible_course_ids
 from ..dependencies import CurrentUser, DB, require_roles
-from ..models import AcademicActivity, AdvisorAssignment, AuditLog, Course, Enrollment, Role, User
+from ..models import AcademicActivity, AuditLog, Role, User
 from ..schemas import ActivityCreate
 
 
@@ -52,12 +52,10 @@ def list_activities(user: CurrentUser, db: DB, course_id: int | None = None):
     if course_id is not None:
         require_course_access(course_id, user, db)
         query = query.where(AcademicActivity.course_id == course_id)
-    if user.role == Role.TEACHER:
-        query = query.join(Course, AcademicActivity.course_id == Course.id).where(Course.teacher_id == user.id)
-    elif user.role == Role.STUDENT:
-        query = query.join(Enrollment, AcademicActivity.course_id == Enrollment.course_id).where(Enrollment.student_id == user.id, AcademicActivity.is_published.is_(True))
-    elif user.role == Role.ADVISOR:
-        query = query.join(Enrollment, AcademicActivity.course_id == Enrollment.course_id).join(AdvisorAssignment, AdvisorAssignment.student_id == Enrollment.student_id).where(AdvisorAssignment.advisor_id == user.id, AcademicActivity.is_published.is_(True))
+    if user.role != Role.ADMIN:
+        query = query.where(AcademicActivity.course_id.in_(visible_course_ids(user)))
+    if user.role in {Role.STUDENT, Role.ADVISOR}:
+        query = query.where(AcademicActivity.is_published.is_(True))
     query = query.order_by(AcademicActivity.due_at.asc())
     return [activity_out(activity) for activity in db.scalars(query).unique()]
 

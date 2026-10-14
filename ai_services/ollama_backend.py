@@ -4,7 +4,7 @@ import logging
 
 import httpx
 
-from .gpu_backend import ModelBackendError, _extract_json
+from .generation_common import ModelBackendError, _extract_json
 
 
 logger = logging.getLogger("ialp.ai")
@@ -18,6 +18,10 @@ class OllamaBackend:
     enabled = True
     strict_errors = True
     supports_schema = True
+    supports_answer_first_quiz = True
+    # Local models are more reliable with one constrained question per call;
+    # batching several IDs/Bloom levels caused rejection loops and truncation.
+    preferred_quiz_batch_size = 1
 
     def __init__(self, model: str):
         self.model = model

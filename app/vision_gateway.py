@@ -315,9 +315,10 @@ def _prepare_image(image: bytes) -> bytes:
 def analyze_document_images(path: Path, extension: str, provider: VisionProvider | None = None) -> VisionResult:
     """Best-effort visual enrichment with explicit status and bounded GPU work."""
     from .cloud_ai import gemini_configuration
+    from .attachment_policy import temporary_evidence
     from ai_services.gpu_backend import ModelBackendError
     configuration = gemini_configuration()
-    if not configuration.enabled and os.getenv("IALP_VISION_PROVIDER", "ollama").lower() == "off":
+    if provider is None and configuration.effective_vision_provider == "off":
         return VisionResult(status="disabled", detail="Visual analysis is disabled.")
     if extension not in {".pdf", ".pptx", ".docx"}:
         return VisionResult()
@@ -331,7 +332,11 @@ def analyze_document_images(path: Path, extension: str, provider: VisionProvider
     if not candidates:
         return VisionResult()
     overflow = len(candidates) > limit
-    provider = provider or (GeminiVisionProvider(configuration) if configuration.enabled else OllamaVisionProvider())
+    if provider is None:
+        if configuration.effective_vision_provider == "gemini":
+            provider = GeminiVisionProvider(configuration)
+        else:
+            provider = OllamaVisionProvider(configuration.local_vision_model or None)
     available, detail = provider.ready()
     if not available:
         return VisionResult(status="unavailable", detail=detail, candidate_count=len(candidates))
@@ -347,15 +352,16 @@ def analyze_document_images(path: Path, extension: str, provider: VisionProvider
         attempted += 1
         cache = _cache_path(image, provider.model_id, nearby_text)
         try:
-            if cache.exists():
+            if not temporary_evidence.get() and cache.exists():
                 saved = json.loads(cache.read_text(encoding="utf-8"))
                 item = VisualEvidence(source_ref, saved["visible_text"], saved["description"])
             else:
                 item = provider.describe(_prepare_image(image), source_ref=source_ref, nearby_text=nearby_text)
-                cache.parent.mkdir(parents=True, exist_ok=True)
-                temporary = cache.with_suffix(f".{uuid.uuid4().hex}.tmp")
-                temporary.write_text(json.dumps({"visible_text": item.visible_text, "description": item.description}), encoding="utf-8")
-                temporary.replace(cache)
+                if not temporary_evidence.get():
+                    cache.parent.mkdir(parents=True, exist_ok=True)
+                    temporary = cache.with_suffix(f".{uuid.uuid4().hex}.tmp")
+                    temporary.write_text(json.dumps({"visible_text": item.visible_text, "description": item.description}), encoding="utf-8")
+                    temporary.replace(cache)
             if _is_equation(item.visible_text) and item.description:
                 item = VisualEvidence(item.source_ref, item.visible_text, "")
             if item.visible_text or item.description:

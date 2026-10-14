@@ -19,12 +19,14 @@ class UserCreate(BaseModel):
     full_name: str = Field(min_length=2, max_length=160)
     password: str = Field(min_length=8, max_length=128)
     role: Role
+    is_advisor: bool = False
 
 
 class UserUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=2, max_length=160)
     is_active: bool | None = None
     password: str | None = Field(default=None, min_length=8, max_length=128)
+    is_advisor: bool | None = None
 
 
 class UserOut(BaseModel):
@@ -35,6 +37,7 @@ class UserOut(BaseModel):
     full_name: str
     role: Role
     is_active: bool
+    can_advise: bool = False
 
 
 class CourseCreate(BaseModel):

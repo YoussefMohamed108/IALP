@@ -8,6 +8,7 @@ __pycache__/
 .coverage
 htmlcov/
 build/
+build-*/
 dist/
 dist-*/
 dist-candidate/
@@ -31,4 +32,5 @@ tests/test_uploads/
 graphify-out/
 .vercel/
 deployment/web-site/
+deployment/project-guide/
 deployment/private/

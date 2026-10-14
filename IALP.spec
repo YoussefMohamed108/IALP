@@ -28,6 +28,7 @@ exe = EXE(
     a.datas,
     [],
     name="IALP",
+    icon=str(root / "app" / "static" / "ialp-icon.ico"),
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

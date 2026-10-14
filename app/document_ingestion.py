@@ -17,6 +17,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .config import settings
 from .cloud_storage import persist_upload, discard_upload
+from .attachment_policy import temporary_evidence, retain_ai_attachments
 from .vision_gateway import VISION_PROMPT_VERSION, VisualEvidence, VisionResult, analyze_document_images
 
 EXTRACTION_VERSION = "native-vision-v2"
@@ -103,7 +104,7 @@ async def store_upload(
         temporary.replace(target)
         # Pending queue files are deliberately transient. Committed lecture and
         # chat files are saved remotely before the database records their keys.
-        if subdirectory != "web_pending":
+        if subdirectory != "web_pending" and not temporary_evidence.get():
             await run_in_threadpool(persist_upload, storage_key, target, SUPPORTED_DOCUMENTS.get(extension, "application/octet-stream"))
         return StoredUpload(original_name, extension, storage_key, target, size, digest.hexdigest())
     except Exception:
@@ -256,6 +257,10 @@ def extract_document_with_vision(path: Path, extension: str) -> tuple[str, int, 
     Changes to file bytes, model, vision prompt/limits or extractor invalidate
     the cache. Failed/unavailable/timed-out enrichment is deliberately retried.
     """
+    if temporary_evidence.get():
+        text, sections, images = extract_document(path, extension)
+        visual = analyze_document_images(path, extension)
+        return _clean_text([text, visual.as_text()]) if visual.evidence else text, sections, images, visual
     digest = hashlib.sha256()
     with path.open("rb") as input_file:
         for block in iter(lambda: input_file.read(1024 * 1024), b""):
@@ -268,7 +273,9 @@ def extract_document_with_vision(path: Path, extension: str) -> tuple[str, int, 
                      ("IALP_VISION_DOCUMENT_TIMEOUT_SECONDS", "180"))}}
     from .cloud_ai import gemini_configuration
     cloud = gemini_configuration()
-    if cloud.enabled:
+    signature.update(selected_vision_provider=cloud.effective_vision_provider,
+                     selected_local_vision_model=cloud.effective_local_vision_model)
+    if cloud.effective_vision_provider == "gemini":
         signature.update(gemini_vision_model=cloud.vision_model, cloud_provider="gemini")
     digest.update(json.dumps(signature, sort_keys=True).encode())
     key = digest.hexdigest()
@@ -300,6 +307,14 @@ def extract_document_with_vision(path: Path, extension: str) -> tuple[str, int, 
 
 
 async def ingest_upload(file: UploadFile) -> IngestedDocument:
+    token = temporary_evidence.set(not retain_ai_attachments())
+    try:
+        return await _ingest_upload(file)
+    finally:
+        temporary_evidence.reset(token)
+
+
+async def _ingest_upload(file: UploadFile) -> IngestedDocument:
     stored = await store_upload(
         file,
         allowed_extensions=SUPPORTED_DOCUMENTS,
@@ -315,10 +330,17 @@ async def ingest_upload(file: UploadFile) -> IngestedDocument:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"{stored.original_name} contains no extractable text; scanned files require Tesseract OCR")
         return IngestedDocument(stored.original_name, stored.storage_key, SUPPORTED_DOCUMENTS[stored.extension], stored.size_bytes, stored.checksum_sha256, text, section_count, image_count, visual.status, visual.detail)
     except Exception:
-        await run_in_threadpool(discard_upload, stored.storage_key)
+        if temporary_evidence.get():
+            stored.target.unlink(missing_ok=True)
+        else:
+            await run_in_threadpool(discard_upload, stored.storage_key)
         raise
 
 
 def remove_ingested_files(documents: list[IngestedDocument]) -> None:
     for document in documents:
-        discard_upload(document.storage_key)
+        if not retain_ai_attachments():
+            from .cloud_storage import upload_path
+            upload_path(document.storage_key).unlink(missing_ok=True)
+        else:
+            discard_upload(document.storage_key)
