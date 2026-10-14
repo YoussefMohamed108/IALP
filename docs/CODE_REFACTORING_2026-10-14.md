@@ -2,6 +2,14 @@
 
 Date: 14 October 2026
 
+Publication follow-up: this report records the original refactor checks and its
+first EXE hash. Before website promotion, the dependency audit found vulnerable
+cryptography wheels; the application was rebuilt with version 50.0.2 and retested.
+The current `dist-refactored/IALP.exe` is 77,895,244 bytes, SHA-256
+`bc4fadba2ef31fe1db6a91ebd245cd686ec1ee240a0586c2f9fb0ca96d04608f`.
+The first 78,458,144-byte EXE below is a historical pre-publication artifact, not
+the current download. See `DESKTOP_SUPABASE_RELEASE.md` for current release details.
+
 ## Outcome and scope
 
 The application, AI services, frontend, development scripts, tests and deployment source were audited. The changes separate shared logic from large controllers, remove unused imports, consolidate course authorization/listing rules and add repeatable source checks. They preserve the existing tool contracts, per-request provider selection, partial-output safeguards and account permissions.

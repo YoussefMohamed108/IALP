@@ -8,14 +8,21 @@ The 14 October 2026 refactored build separates shared frontend, AI-response and
 course-access logic while retaining the forest-green/gold IA mark. Download the
 new file again to replace an older copy; Windows may cache an old shortcut icon.
 
-- File: `IALP.exe`, 78,458,144 bytes (about 74.8 MiB), unsigned testing build.
-- SHA-256: `4B8D711A2353A9DD46F913AC51F261B719F5E0561BBF925AC550A0CFEAC5BE06`.
+- File: `IALP.exe`, 77,895,244 bytes (about 74.3 MiB), unsigned Windows 64-bit testing build.
+- SHA-256: `BC4FADBA2EF31FE1DB6A91EBD245CD686EC1EE240A0586C2F9FB0CA96D04608F`.
 - Verification for this build: 374 Python tests and 20 frontend tests passed;
   real-browser controls and isolated packaged startup/static assets checked.
-  Measured isolated startup was 4.28 seconds, not an AI response-time benchmark.
+  Measured isolated startup was 4.23 seconds, not an AI response-time benchmark.
   This does not certify a clean-PC GUI installation or specialist model availability.
 - No model weights were replaced or included in the EXE. Model-quality targets
   and previously documented experimental limitations are unchanged.
+- The final build uses cryptography 50.0.2. The previous `<48` dependency limit
+  was removed after the publication audit flagged vulnerable wheels. The patched
+  runtime-requirements audit reported no known vulnerabilities in 44 resolved
+  packages. A synthetic token encrypted with version 47 decrypted successfully
+  with version 50; no real API key or encryption key was rotated or uploaded.
+- Fresh collaborator/CPU checkout: 338 tests passed and 11 optional runtime/artifact
+  tests explicitly skipped. The full local ML environment still passed all 374.
 
 ## Deployment decision
 
