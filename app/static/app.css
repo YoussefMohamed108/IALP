@@ -341,8 +341,43 @@ tbody tr:hover td { background: #fbfcfe; }
 .privacy-explanation dd { color: var(--ink-2); }
 
 /* ---------- Assistant ---------- */
-.assistant-studio { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: start; }
-.assistant-studio:has(.assistant-tool-rail.hidden) { grid-template-columns: minmax(0, 1fr); }
+.assistant-studio { display: block; }
+.course-picker { display: flex; align-items: center; gap: 8px; font-size: .86rem; font-weight: 600; }
+.course-picker select { width: auto; min-width: 200px; min-height: 36px; }
+.tabs { display: flex; gap: 4px; margin-bottom: 16px; padding: 4px; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-sm); }
+.tabs.hidden { display: none; }
+.tab { flex: 0 0 auto; min-height: 38px; padding: 0 16px; border: 0; border-radius: var(--radius-sm); color: var(--ink-2); background: transparent; font-weight: 600; white-space: nowrap; }
+.tab:hover { background: var(--surface-3); }
+.tab.active, .tab[aria-selected="true"] { color: #fff; background: var(--primary); }
+.tool-panel { display: grid; gap: 16px; max-width: 860px; }
+.tool-panel.hidden { display: none; }
+.tool-panel-head h3 { font-size: 1.15rem; }
+.tool-panel-head p { margin-top: 4px; color: var(--muted); }
+.tool-panel-form { display: grid; gap: 14px; }
+.tool-panel-form label { display: grid; gap: 6px; font-weight: 600; }
+.tool-panel-form textarea { min-height: 120px; }
+.tool-panel-form .short-field { max-width: 160px; }
+.tool-panel-form .button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tool-course-note { font-size: .84rem; }
+.file-field input[type="file"] { padding: 8px; border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-2); }
+.tool-file-list { font-size: .82rem; }
+.tool-working { display: flex; align-items: center; gap: 10px; padding: 14px; border-radius: var(--radius-sm); color: var(--muted); background: var(--surface-2); }
+.tool-working::before { content: ""; width: 16px; height: 16px; border: 2px solid var(--line-strong); border-top-color: var(--primary); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.tool-panel-result:empty { display: none; }
+.tool-panel-result { padding-top: 4px; border-top: 1px solid var(--line); }
+.follow-ups { display: grid; gap: 8px; margin-top: 8px; }
+.follow-up-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.follow-up-row .button-row { display: flex; gap: 6px; }
+.progress-empty { padding: 16px; border-radius: var(--radius-sm); color: var(--muted); background: var(--surface-2); }
+.focus-camera { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); }
+.focus-camera video { max-width: 320px; border-radius: var(--radius-sm); }
+.wide-meter { width: 100%; }
+.tool-panel-form .check-row { display: flex; align-items: center; gap: 10px; }
+.tool-panel .result-heading { display: none; }
+.study-next { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.study-next .row-main { display: grid; gap: 2px; }
+.study-next small { color: var(--muted); }
 .chat-workspace { display: grid; grid-template-columns: 230px minmax(0, 1fr); overflow: hidden; min-height: 640px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-sm); }
 .chat-sidebar { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-right: 1px solid var(--line); background: var(--surface-2); }
 .chat-sidebar h3 { margin-top: 6px; color: var(--muted); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; }
@@ -408,16 +443,6 @@ label.lecture-context-row { justify-content: flex-start; font-weight: 500; curso
 .attachment-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2); font-size: .8rem; }
 .attachment-chip small { color: var(--muted); }
 .attachment-chip button { min-height: 0; padding: 0 2px; border: 0; color: var(--muted); background: none; }
-.assistant-tool-rail { position: sticky; top: 24px; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-sm); }
-.specialized-tools-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-.specialized-tools-heading h3 { color: var(--muted); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; }
-.tool-grid { display: grid; gap: 8px; }
-.tool-card { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); text-align: left; transition: border-color .15s, background .15s; }
-.tool-card:hover { border-color: var(--primary); background: var(--primary-soft); }
-.tool-copy { display: grid; gap: 2px; }
-.tool-copy strong { font-size: .9rem; }
-.tool-copy small { color: var(--muted); font-size: .78rem; line-height: 1.4; }
-.tool-icon { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 9px; color: var(--primary); background: var(--primary-soft); font-size: .72rem; font-weight: 750; }
 
 /* Chat progress */
 .chat-progress-status { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface-2); }
@@ -514,7 +539,7 @@ label.lecture-context-row { justify-content: flex-start; font-weight: 500; curso
 /* ---------- Responsive ---------- */
 @media (max-width: 1200px) {
   .assistant-studio { grid-template-columns: minmax(0, 1fr); }
-  .assistant-tool-rail { position: static; }
+  .course-picker select { min-width: 0; flex: 1; }
   .tool-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
 }
 @media (max-width: 1080px) {
@@ -575,3 +600,4 @@ label.lecture-context-row { justify-content: flex-start; font-weight: 500; curso
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+.tool-panel-form .form-error:empty { display: none; }

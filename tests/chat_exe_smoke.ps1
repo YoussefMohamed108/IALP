@@ -27,7 +27,7 @@ try {
     if (-not $health) { throw 'Packaged server did not start within the test deadline' }
     $page = Invoke-WebRequest -UseBasicParsing -Uri $baseUrl -TimeoutSec 5
     if ($page.Content -notmatch 'assistantHistory' -or $page.Content -notmatch '/static/chat-output.js') { throw 'New chat UI missing from executable' }
-    if ($page.Content -notmatch 'assistant-tool-rail' -or $page.Content -notmatch 'specializedToolsToggle') { throw 'Specialized-tools side panel missing from executable' }
+    if ($page.Content -notmatch 'assistantTabs' -or $page.Content -notmatch '/static/tool-actions.js') { throw 'Tool tabs missing from executable' }
     foreach ($feature in @('studyToday', 'assistantLanguage', 'assistantLevel', 'assistantCancel', 'backendAvailability', 'study-experience.css', 'calm-workspace.css', '/static/campus.js', 'geminiDiscoveryStatus', 'AI attachments')) {
         if ($page.Content -notmatch $feature) { throw ('Study workflow feature missing: ' + $feature) }
     }

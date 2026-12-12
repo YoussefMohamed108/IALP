@@ -56,7 +56,7 @@ test('capture error releases the camera without behavioral auto-submission', asy
   await assert.rejects(capture({ ...f, getUserMedia: async () => f.stream,
     sample: async () => { throw new Error('disconnected'); } }), /disconnected/);
   assert.equal(f.state().stops, 1);
-  const source = fs.readFileSync('app/static/app.js', 'utf8');
+  const source = fs.readFileSync('app/static/tool-actions.js', 'utf8');
   assert.ok(!source.includes('Camera unavailable; using consented behavioral signals only'));
   assert.match(source, /payload\.image_frame_timestamps_ms = captured\.timestampsMs/);
 });
