@@ -158,3 +158,18 @@ def test_vercel_config_routes_api_to_light_function_and_allows_tunnels():
     assert "https://*.trycloudflare.com" in csp and "https://*.supabase.co" in csp
     entry = (ROOT / "api/index.py").read_text()
     assert 'os.environ["IALP_DEPLOYMENT_ROLE"] = "light"' in entry
+
+
+def test_pc_backend_settings_validation():
+    from scripts.pc_ai_backend import read_env_file, validate
+    import pytest
+    base = {"IALP_DATABASE_URL": "postgresql+psycopg://u:p@h:6543/postgres?sslmode=require",
+            "SUPABASE_URL": "https://x.supabase.co", "IALP_ALLOWED_ORIGINS": "https://site.example"}
+    validate(base)  # Storage key optional: files fail clearly until it is added.
+    with pytest.raises(SystemExit):
+        validate({**base, "SUPABASE_SECRET_KEY": "eyJ-legacy"})
+    with pytest.raises(SystemExit):
+        validate({**base, "IALP_DATABASE_URL": "postgresql+psycopg://u:p@h/postgres"})
+    with pytest.raises(SystemExit):
+        validate({k: v for k, v in base.items() if k != "IALP_ALLOWED_ORIGINS"})
+    assert read_env_file(Path("/nonexistent")) == {}

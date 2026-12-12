@@ -20,7 +20,7 @@ from urllib.parse import parse_qs, urlsplit
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 PRIVATE = ROOT / "deployment/private"
-REQUIRED = ("IALP_DATABASE_URL", "SUPABASE_URL", "SUPABASE_SECRET_KEY", "IALP_ALLOWED_ORIGINS")
+REQUIRED = ("IALP_DATABASE_URL", "SUPABASE_URL", "IALP_ALLOWED_ORIGINS")
 
 
 def read_env_file(path: Path) -> dict[str, str]:
@@ -46,8 +46,12 @@ def validate(environment) -> None:
         raise SystemExit("IALP_DATABASE_URL must start with postgresql+psycopg:// (Supabase pooler connection string).")
     if parse_qs(urlsplit(url).query).get("sslmode", [""])[0] not in {"require", "verify-ca", "verify-full"}:
         raise SystemExit("Add ?sslmode=require to IALP_DATABASE_URL.")
-    if not environment["SUPABASE_SECRET_KEY"].startswith("sb_secret_"):
+    key = environment.get("SUPABASE_SECRET_KEY", "")
+    if key and not key.startswith("sb_secret_"):
         raise SystemExit("SUPABASE_SECRET_KEY must be a server-only sb_secret_... key.")
+    if not key:
+        # Chat and model tools still work; file uploads/downloads report a clear 503.
+        print("WARNING: SUPABASE_SECRET_KEY is empty. Lecture files cannot be stored until you add it.", file=sys.stderr)
 
 
 def settings_key() -> str:
