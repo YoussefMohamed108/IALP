@@ -22,6 +22,17 @@ function authHeaders() {
   return state.token ? { Authorization: `Bearer ${state.token}` } : {};
 }
 
+/* backend-routing.js is optional (unit tests and older builds load this file alone). */
+function routesToPc(path, method) {
+  return typeof aiBackend !== "undefined" && aiBackend.split && isAiPath(path, method);
+}
+async function resolveApiUrl(path, method) {
+  return typeof apiUrl === "function" ? apiUrl(path, method) : path;
+}
+function retryPcLookup() {
+  if (typeof forgetAiBackend === "function") { forgetAiBackend(); refreshAiBackend(true); }
+}
+
 async function aiFetch(path, options = {}) {
   const { onProgress, onTask, ...requestOptions } = options;
   let queuedPath;
@@ -31,11 +42,18 @@ async function aiFetch(path, options = {}) {
     const tool = path.match(/^\/api\/tools\/([^/]+)\/(run|run-with-attachments)$/);
     if (tool && window.IALP_WEB_QUEUE) queuedPath = `/api/web/tasks/tools/${tool[1]}${tool[2] === "run" ? "" : "/attachments"}`;
   }
+  const target = queuedPath || path;
+  const method = requestOptions.method || "GET";
+  const toPc = routesToPc(target, method);
+  const url = await resolveApiUrl(target, method);
   let response;
-  try { response = await fetch(queuedPath || path, requestOptions); }
-  catch { markBackendOffline(); throw new Error("The PC backend is unreachable. Check the launcher and internet connection, then retry. Your saved chats have not been deleted."); }
+  try { response = await fetch(url, requestOptions); }
+  catch {
+    if (toPc) { retryPcLookup(); throw new Error("The AI PC could not be reached. It may have just gone offline or restarted; wait a moment and retry. Your saved chats have not been deleted."); }
+    markBackendOffline(); throw new Error("The website backend is unreachable. Check your internet connection, then retry. Your saved chats have not been deleted.");
+  }
   if ([502, 503, 504, 530].includes(response.status)) {
-    checkBackendAvailability();
+    if (toPc) retryPcLookup(); else checkBackendAvailability();
   }
   if (!queuedPath || response.status !== 202) return response;
   const { task_id } = await response.json();
@@ -47,8 +65,8 @@ async function aiFetch(path, options = {}) {
     await new Promise((resolve) => setTimeout(resolve, 2000));
     if (state.token !== token) throw new Error("Your account changed while this request was running.");
     let status;
-    try { status = await fetch(`/api/web/tasks/${task_id}`, { headers: authHeaders(), cache: "no-store" }); }
-    catch { markBackendOffline(); throw new Error("Connection lost while processing. The PC may still be working. Reconnect and check this chat's history before submitting again."); }
+    try { status = await fetch(await resolveApiUrl(`/api/web/tasks/${task_id}`, "GET"), { headers: authHeaders(), cache: "no-store" }); }
+    catch (error) { if (!toPc) markBackendOffline(); else if (!aiBackend.online) throw error; else retryPcLookup(); throw new Error("Connection lost while processing. The PC may still be working. Reconnect and check this chat's history before submitting again."); }
     if (!status.ok) return status;
     const result = await status.json();
     if (result.progress) onProgress?.(result.progress);

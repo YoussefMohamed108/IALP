@@ -1,6 +1,10 @@
 # IALP desktop and web application
 
-## Current deployment direction — 13 October 2026
+## Current deployment direction — 12 December 2026
+
+The project is a hosted website again: the UI and a light Python API run on Vercel, all data (accounts, courses, chats, lecture files) lives in Supabase, and the AI backend runs on the owner's PC behind a Cloudflare tunnel. The site stays usable for courses, deadlines and files when the PC is off. Setup and daily use: [deployment/WEBSITE.md](deployment/WEBSITE.md). The desktop app below still works unchanged.
+
+## Previous deployment direction — 13 October 2026
 
 The public website is moving to a static project/download/hardware guide. The Windows app runs Ollama locally, optionally uses per-account Gemini keys with discovered model dropdowns, and provides a compact Supabase shared-campus workspace. Administrator, Lecturer and Student are the three roles; advising is an assigned lecturer permission. New AI-chat files are temporary.
 

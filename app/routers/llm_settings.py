@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, SecretStr
 
 from ai_services.ollama_backend import ollama_url
+from ai_services.llamacpp_backend import llamacpp_enabled, llamacpp_model, server_status
 from ..dependencies import CurrentUser, DB
 from ..llm_preferences import get_llm_preference
 from ..models import LLMPreference, AuditLog
@@ -31,6 +32,8 @@ class LLMSelection(VisionSelection):
 
 
 async def installed_models() -> list[str]:
+    if llamacpp_enabled():
+        return [llamacpp_model()]
     try:
         async with httpx.AsyncClient(timeout=5, trust_env=False) as client:
             response = await client.get(f"{ollama_url()}/api/tags")
@@ -41,6 +44,9 @@ async def installed_models() -> list[str]:
 
 
 async def is_local_vision_model(client, model):
+    if llamacpp_enabled():
+        ready, _, vision = await asyncio.to_thread(server_status)
+        return model == llamacpp_model() and ready and vision
     response = await client.post(f"{ollama_url()}/api/show", json={"model": model})
     response.raise_for_status()
     metadata = response.json()

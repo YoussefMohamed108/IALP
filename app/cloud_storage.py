@@ -94,6 +94,32 @@ def restore_upload(key, checksum=None):
         temporary.unlink(missing_ok=True)
 
 
+def signed_download_url(key, filename, expires_in=120):
+    """Short-lived link for one authorized download (Vercel cannot stream >4.5 MB).
+
+    Only call after the API has checked the user's course access.
+    """
+    upload_path(key)  # Same key validation as local files.
+    base, headers = _connection()
+    origin, bucket = base.rsplit("/", 1)
+    try:
+        with httpx.Client(timeout=20, trust_env=False) as client:
+            response = client.post(f"{origin}/sign/{bucket}/{quote(key, safe='/')}", headers=headers,
+                                   json={"expiresIn": int(expires_in)})
+        if response.status_code == 404:
+            raise HTTPException(410, "Stored material is unavailable")
+        if response.status_code >= 400:
+            raise HTTPException(503, "The private file store is temporarily unavailable")
+        signed = response.json().get("signedURL") or response.json().get("signedUrl") or ""
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(503, "The private file store is unreachable") from None
+    if not signed.startswith("/"):
+        raise HTTPException(503, "The private file store returned an unexpected link")
+    storage_origin = origin.removesuffix("/object")
+    separator = "&" if "?" in signed else "?"
+    return f"{storage_origin}{signed}{separator}download={quote(filename or 'course-material')}"
+
+
 def discard_upload(key):
     """Remove failed/uncommitted uploads. A cleanup outage must not mask the original error."""
     upload_path(key).unlink(missing_ok=True)

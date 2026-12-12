@@ -686,7 +686,7 @@ async function uploadMaterial() {
   if (!courseId || !file) return toast("Choose a course and a file", true);
   const data = new FormData();
   data.append("file", file);
-  const response = await fetch(`/api/courses/${courseId}/materials`, { method: "POST", headers: authHeaders(), body: data });
+  const response = await fetch(await apiUrl(`/api/courses/${courseId}/materials`, "POST"), { method: "POST", headers: authHeaders(), body: data });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
     throw new Error(body.detail || "Upload failed");
@@ -700,6 +700,16 @@ async function downloadMaterial(courseId, materialId) {
   try {
     const response = await fetch(`/api/courses/${courseId}/materials/${materialId}/download`, { headers: authHeaders() });
     if (!response.ok) throw new Error("Download failed");
+    if ((response.headers.get("content-type") || "").includes("application/json")) {
+      // Hosted website: a short-lived private-storage link, issued after the access check.
+      const {url} = await response.json();
+      if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\//i.test(url || "")) throw new Error("Download failed");
+      const link = document.createElement("a");
+      link.href = url;
+      link.rel = "noopener";
+      link.click();
+      return;
+    }
     const blob = await response.blob();
     const disposition = response.headers.get("content-disposition") || "";
     const match = disposition.match(/filename="?([^";]+)"?/i);
@@ -1280,6 +1290,7 @@ $("#consentToggle").onchange = async (event) => {
 
 
 async function pollStartup() {
+  if (aiBackend.split) return;  // The hosted website shows the AI PC status instead.
   try {
     const response = await fetch("/api/startup");
     if (!response.ok) throw new Error("Startup status unavailable");
@@ -1317,6 +1328,7 @@ async function checkBackendAvailability() {
     $("#backendAvailability").textContent = "Backend connected · Your courses, chats and files are available";
     $("#loginForm button[type=submit]").disabled = false;
     $("#assistantSend").disabled = state.assistantBusy || !state.courses.length || state.user?.role === "advisor";
+    if (aiBackend.split) showAiBackendStatus(await refreshAiBackend(true));
     if (state.connectionRecovery && state.token && !state.user) {
       state.connectionRecovery = false;
       try { await enterApp(); } catch { state.connectionRecovery = Boolean(state.token); }
@@ -1324,6 +1336,20 @@ async function checkBackendAvailability() {
   } catch { markBackendOffline(); }
   finally { clearTimeout(timeout); backendCheckRunning = false; backendCheckTimer = setTimeout(checkBackendAvailability, 20000); }
 }
+function showAiBackendStatus(ai) {
+  if (!aiBackend.split || !state.backendAvailable) return;
+  const status = $("#backendAvailability");
+  status.dataset.state = ai.online ? "online" : "partial";
+  status.textContent = ai.online
+    ? (ai.ready ? "Website connected · AI PC online" : `Website connected · AI PC starting${ai.stage ? `: ${ai.stage}` : ""}`)
+    : "Website connected · AI PC offline (courses, deadlines and files still work)";
+  const banner = $("#startupBanner");
+  banner.classList.toggle("hidden", ai.ready || !ai.online);
+  if (ai.online && !ai.ready) banner.textContent = `${ai.stage || "The AI PC is preparing its models"}... Courses and materials are available.`;
+}
+document.addEventListener("ialp:ai-backend", (event) => showAiBackendStatus(event.detail));
+// On the hosted website every record already lives in Supabase; the separate desktop campus bridge is not used.
+if (aiBackend.split) document.querySelector('[data-page="campus"]')?.classList.add("hidden");
 pollStartup();
 checkBackendAvailability();
 (async () => { if (state.token) { try { await enterApp(); } catch { state.connectionRecovery = Boolean(state.token); checkBackendAvailability(); } } })();

@@ -107,7 +107,7 @@ The following were intentionally retained:
 - The original proposal, literature reviews, source papers and genuine survey material.
 - Live application databases, course material, account preferences, API keys and private deployment files.
 - Current release/review EXEs and historical compatibility entry points.
-- All 15 unique source files locked by completed engagement-study SHA-256 protocols. Three unused-import findings in those locked scripts are explicitly exempted in `pyproject.toml` rather than changing experiment evidence.
+- All 15 unique source files locked by completed engagement-study SHA-256 protocols. Three unused-import findings in those locked scripts are explicitly exempted in `ruff.toml` (formerly `pyproject.toml`) rather than changing experiment evidence.
 
 The active engagement artifacts still have their original hashes:
 

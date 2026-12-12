@@ -34,6 +34,8 @@ class Settings:
     @property
     def storage_dir(self) -> Path:
         configured = os.getenv("IALP_STORAGE_DIR")
+        if not configured and os.getenv("IALP_DEPLOYMENT_ROLE", "").lower() == "light":
+            configured = "/tmp/ialp-cache"  # Vercel Functions can only write to /tmp.
         if configured:
             uploads = Path(configured)
         else:

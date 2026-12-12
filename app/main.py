@@ -23,6 +23,7 @@ from .seed import initialize_database
 from .telemetry import http_metrics
 from .startup import startup_status
 from .routers import web_tasks, campus
+from .deployment_role import allowed_origins, deployment_role, is_ai_route
 
 
 STATIC_DIR = BASE_DIR / "app" / "static"
@@ -38,11 +39,20 @@ logger.propagate = False
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    initialize_database()
-    web_tasks.recover_interrupted_tasks()
+    role = getattr(_app.state, "deployment_role", None) or deployment_role()
+    heartbeat = None
+    if role != "light":
+        # The Vercel light API never migrates or seeds: the PC owns the schema.
+        initialize_database()
+        web_tasks.recover_interrupted_tasks()
+    if role == "ai":
+        from .ai_backend import Heartbeat
+        heartbeat = Heartbeat().start()
     try:
         yield
     finally:
+        if heartbeat:
+            heartbeat.stop()
         await web_tasks.close_tasks()
         await close_service_client()
         await close_cache()
@@ -55,7 +65,10 @@ async def lifespan(_app: FastAPI):
 def create_app() -> FastAPI:
     app = FastAPI(title="IALP API", version="1.0.0-rc1", docs_url=None if settings.public_mode else "/api/docs",
                   openapi_url=None if settings.public_mode else "/openapi.json", lifespan=lifespan)
-    app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+    role = deployment_role()
+    app.state.deployment_role = role
+    if role != "light":  # Vercel serves the static UI from its CDN.
+        app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.include_router(auth.router)
     app.include_router(users.router)
     app.include_router(courses.router)
@@ -68,9 +81,22 @@ def create_app() -> FastAPI:
     app.include_router(audit.router)
     app.include_router(advisors.router)
     app.include_router(knowledge.router)
-    app.include_router(llm_settings.router)
-    app.include_router(web_tasks.router)
-    app.include_router(campus.router)
+    if role != "light":
+        app.include_router(llm_settings.router)
+        app.include_router(web_tasks.router)
+        app.include_router(campus.router)
+
+    @app.get("/api/ai-backend")
+    def ai_backend():
+        """Where the browser sends AI requests. Same origin unless split."""
+        if role != "light":
+            return {"online": True, "url": "", "ready": True, "stage": "", "split": False}
+        from .ai_backend import lookup
+        try:
+            return {**lookup(), "split": True}
+        except Exception:
+            return {"online": False, "url": "", "ready": False, "split": True,
+                    "stage": "The AI PC status is unavailable right now."}
 
     @app.get("/project", include_in_schema=False)
     def project_guide():
@@ -89,13 +115,15 @@ def create_app() -> FastAPI:
     async def security_headers(request: Request, call_next):
         request_id = request.headers.get("X-Request-ID", "")[:64] or uuid.uuid4().hex
         started = time.perf_counter()
+        if role == "light" and is_ai_route(request.method, request.url.path):
+            return JSONResponse({"detail": "AI tools run on the project PC. It is offline or the page is out of date; refresh and try again."}, status_code=503)
         if settings.public_mode and request.url.path == "/metrics":
-            from fastapi.responses import JSONResponse
             return JSONResponse({"detail": "Not available on the public backend"}, status_code=404)
         if settings.public_mode and request.url.path == "/api/auth/login" and request.method == "POST":
             from .rate_limit import limiter
-            from fastapi.responses import JSONResponse
-            address = request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "unknown")
+            forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+            address = (request.headers.get("cf-connecting-ip") or request.headers.get("x-real-ip") or forwarded
+                       or (request.client.host if request.client else "unknown"))
             if retry := limiter.record(f"public-login:{address}", 20, 60):
                 return JSONResponse({"detail": "Too many login attempts"}, status_code=429, headers={"Retry-After": str(retry)})
         response = await call_next(request)
@@ -112,6 +140,16 @@ def create_app() -> FastAPI:
             response.headers["Cache-Control"] = "no-store"
         return response
 
+    if role == "ai":
+        # The website (another origin) calls the PC directly through the tunnel.
+        from fastapi.middleware.cors import CORSMiddleware
+        import os
+        app.add_middleware(CORSMiddleware, allow_origins=allowed_origins(),
+                           allow_origin_regex=os.getenv("IALP_ALLOWED_ORIGIN_REGEX") or None,
+                           allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+                           allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+                           expose_headers=["Content-Disposition", "X-Request-ID"], max_age=600)
+
     @app.get("/api/health")
     def health():
         database = "healthy"
@@ -120,7 +158,9 @@ def create_app() -> FastAPI:
                 connection.execute(text("SELECT 1"))
         except Exception:
             database = "unhealthy"
-        return {"status": "healthy" if database == "healthy" else "degraded", "app": settings.app_name, "model_mode": settings.model_mode, "database": database, "services": service_health()}
+        if role == "light":
+            return {"status": "healthy" if database == "healthy" else "degraded", "app": settings.app_name, "role": role, "database": database}
+        return {"status": "healthy" if database == "healthy" else "degraded", "app": settings.app_name, "role": role, "model_mode": settings.model_mode, "database": database, "services": service_health()}
 
     @app.get("/api/startup")
     def startup():

@@ -215,7 +215,10 @@ def _ollama_result(slug: str, payload: dict, model: str, *, backend=None) -> dic
     from ai_services.ollama_backend import OllamaBackend
     from ai_services.contracts import RetrievedPassage
 
-    backend = backend or OllamaBackend(model)
+    if backend is None:
+        from ai_services.llamacpp_backend import LlamaCppBackend, llamacpp_enabled
+        # On the PC backend a single llama.cpp model replaces Ollama.
+        backend = LlamaCppBackend(model) if llamacpp_enabled() else OllamaBackend(model)
     arabic = 'Respond in Arabic' in payload.get('learning_preference', '')
     if arabic:
         payload = dict(payload)

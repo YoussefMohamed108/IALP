@@ -59,6 +59,24 @@ class VisionResult:
         return "\n\n".join(parts)
 
 
+def vision_prompt(source_ref: str, nearby_text: str) -> str:
+    return (
+        "Read this academic slide/document image as evidence for study tools. "
+        "Return JSON with exactly three fields: contains_academic_content (boolean), "
+        "visible_text (string), and description (string). "
+        "Set contains_academic_content to false for a decorative photograph, logo, or background image "
+        "that contains no equations, explanatory diagram, chart, or substantive lecture text. "
+        "An academic photo sequence illustrating a method (such as panorama stitching) is not decoration; "
+        "describe only its visible overlap, alignment, or changes, without guessing technical facts. "
+        "In visible_text transcribe only legible text and equations, preserving symbols when certain. "
+        "In description explain diagrams, arrows, axes, and relationships that are clearly visible "
+        "in at most two factual sentences. If contains_academic_content is false, "
+        "return empty strings for both text fields. "
+        "Do not infer missing facts or repeat the nearby text. Use an empty string for unreadable content. "
+        f"Reference: {source_ref}. Nearby document text: {nearby_text[:900]}"
+    )
+
+
 class VisionProvider(Protocol):
     model_id: str
 
@@ -100,21 +118,7 @@ class OllamaVisionProvider:
             return False, f"Ollama at {self.base_url} returned an invalid model list."
 
     def describe(self, image: bytes, *, source_ref: str, nearby_text: str) -> VisualEvidence:
-        prompt = (
-            "Read this academic slide/document image as evidence for study tools. "
-            "Return JSON with exactly three fields: contains_academic_content (boolean), "
-            "visible_text (string), and description (string). "
-            "Set contains_academic_content to false for a decorative photograph, logo, or background image "
-            "that contains no equations, explanatory diagram, chart, or substantive lecture text. "
-            "An academic photo sequence illustrating a method (such as panorama stitching) is not decoration; "
-            "describe only its visible overlap, alignment, or changes, without guessing technical facts. "
-            "In visible_text transcribe only legible text and equations, preserving symbols when certain. "
-            "In description explain diagrams, arrows, axes, and relationships that are clearly visible "
-            "in at most two factual sentences. If contains_academic_content is false, "
-            "return empty strings for both text fields. "
-            "Do not infer missing facts or repeat the nearby text. Use an empty string for unreadable content. "
-            f"Reference: {source_ref}. Nearby document text: {nearby_text[:900]}"
-        )
+        prompt = vision_prompt(source_ref, nearby_text)
         body = {
             "model": self.model_id,
             "messages": [{"role": "user", "content": prompt, "images": [base64.b64encode(image).decode("ascii")]}],
@@ -336,7 +340,10 @@ def analyze_document_images(path: Path, extension: str, provider: VisionProvider
         if configuration.effective_vision_provider == "gemini":
             provider = GeminiVisionProvider(configuration)
         else:
-            provider = OllamaVisionProvider(configuration.local_vision_model or None)
+            from ai_services.llamacpp_backend import LlamaCppVisionProvider, llamacpp_enabled
+            # The PC's single llama.cpp model serves local vision when it is running.
+            provider = (LlamaCppVisionProvider() if llamacpp_enabled()
+                        else OllamaVisionProvider(configuration.local_vision_model or None))
     available, detail = provider.ready()
     if not available:
         return VisionResult(status="unavailable", detail=detail, candidate_count=len(candidates))
