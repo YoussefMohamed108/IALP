@@ -75,17 +75,29 @@ The schema is already in place (migration
    py -3.13 -m venv .venv
    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
    ```
-2. Install `cloudflared` (`winget install --id Cloudflare.cloudflared`) and Ollama,
-   and pull your models (see README).
+2. Install `cloudflared` (`winget install --id Cloudflare.cloudflared`). Ollama is
+   optional when the built-in Qwen engine is used (see below).
 3. Copy `deployment/pc-backend.env.example` to `deployment/private/pc-backend.env`
    (git-ignored) and fill in the same database URL and secret key, plus
    `IALP_ALLOWED_ORIGINS` = your Vercel site address(es), comma-separated.
 4. Optional: `deployment/private/web-settings.json` with `{"demo_access": true}`
    to create the four demo accounts (testing data only).
 
+## Choosing the text model engine on the PC
+
+`IALP_TEXT_ENGINE` in `pc-backend.env`:
+
+- `builtin` (default when `data/models/Qwen3-4B` exists): the PC loads the
+  Qwen3-4B weights itself with PyTorch/CUDA (`ai_services/phase1_server.py`,
+  port 8010). No Ollama needed for chat, quizzes, summaries, tutoring and
+  grading. Requires `requirements-ai-gpu.txt` in `.venv`. Qwen3-4B reads text
+  only, so slide-image reading is off unless you choose Gemini vision (or start
+  Ollama with a vision model) in AI model settings.
+- `ollama`: use models installed in Ollama, including vision models.
+
 ## Every time you want AI on the website
 
-1. Start Ollama.
+1. With `IALP_TEXT_ENGINE=ollama` (or for local slide-image reading), start Ollama.
 2. Double-click **`Start-IALP-AI-PC.cmd`** in the project folder. It starts the AI
    backend on `127.0.0.1:8876` and a Cloudflare tunnel, then exits.
 3. Within about 30 seconds the site shows **AI PC online**.

@@ -1,7 +1,7 @@
 # Starts the AI half of the hosted website on this PC: the AI backend
 # (127.0.0.1:8876, connected to Supabase) and an HTTPS Cloudflare tunnel.
 # The backend publishes the tunnel address to Supabase, so the website finds
-# it without a Vercel redeploy. Start Ollama first.
+# it without a Vercel redeploy. Start Ollama first only if you use it.
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $privateDirectory = Join-Path $PSScriptRoot 'private'
@@ -42,4 +42,4 @@ if ($tunnelRunning) {
 }
 Write-Host ''
 Write-Host 'Done. Within about 30 seconds the website shows "AI PC online".'
-Write-Host 'Keep this PC awake and Ollama running. Run stop-ai-pc.ps1 to stop.'
+Write-Host 'Keep this PC awake (and Ollama running if you use it). Run stop-ai-pc.ps1 to stop.'

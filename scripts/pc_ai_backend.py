@@ -77,6 +77,32 @@ def owner_credentials() -> dict:
     return credentials
 
 
+def text_engine(environment=os.environ) -> str:
+    """builtin = load Qwen3-4B weights directly on the GPU (no Ollama needed);
+    ollama = use models installed in Ollama. Defaults to builtin when the
+    weights are present in data/models/Qwen3-4B."""
+    choice = environment.get("IALP_TEXT_ENGINE", "").strip().lower()
+    if choice in {"builtin", "ollama"}:
+        return choice
+    return "builtin" if (ROOT / "data/models/Qwen3-4B/config.json").is_file() else "ollama"
+
+
+def start_builtin_qwen(on_spawn=None):
+    """Start the shared Qwen3-4B CUDA service (ai_services.phase1_server, port 8010)."""
+    import desktop
+    if desktop.discover_gpu_runtime(ROOT) is None:
+        print("WARNING: Built-in Qwen needs data/models/Qwen3-4B and the CUDA packages in .venv "
+              "(requirements-ai-gpu.txt). Falling back to Ollama.", file=sys.stderr)
+        return None
+    os.environ["IALP_AUTO_GPU"] = "1"
+    os.environ.setdefault("IALP_PRELOAD_LLM", "1")  # No Ollama competing for VRAM.
+    saved = os.environ.pop("IALP_MODEL_MODE", None)  # The launcher only starts it outside service mode.
+    try:
+        return desktop.start_packaged_gpu_sidecar(on_spawn=on_spawn)
+    finally:
+        desktop._set_model_mode(saved or "service")
+
+
 def configure() -> None:
     PRIVATE.mkdir(parents=True, exist_ok=True)
     file_values = read_env_file(PRIVATE / "pc-backend.env")
@@ -100,6 +126,9 @@ def configure() -> None:
         "IALP_VECTOR_STORE_DIR": str(PRIVATE / "ai-vector_store"),
     })
     os.environ.pop("IALP_REDIS_URL", None)
+    if text_engine() == "builtin":
+        # Qwen3-4B reads text only; lecture images need Ollama or Gemini vision.
+        os.environ.setdefault("IALP_VISION_PROVIDER", "off")
 
 
 def main():
@@ -109,8 +138,17 @@ def main():
     from app.seed import initialize_database
     initialize_database()  # Creates/upgrades the shared schema before listening.
 
+    engine = text_engine()
+
     class AIServices(desktop.BackgroundServices):
         def run(self):
+            if engine == "builtin" and not self.stopped.is_set():
+                from app.startup import update_startup
+                update_startup(loading=True, stage="Loading the built-in Qwen model on the GPU")
+                try:
+                    start_builtin_qwen(on_spawn=self.track)
+                except Exception:
+                    print("WARNING: Built-in Qwen failed to start; see data/logs/phase1-gpu.err.log.", file=sys.stderr)
             super().run()
             if not self.stopped.is_set():
                 sidecar = desktop.LocalSidecar("IALP_AUTO_WEB_KNOWLEDGE", "KNOWLEDGE_SERVICE_URL",

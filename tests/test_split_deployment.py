@@ -173,3 +173,27 @@ def test_pc_backend_settings_validation():
     with pytest.raises(SystemExit):
         validate({k: v for k, v in base.items() if k != "IALP_ALLOWED_ORIGINS"})
     assert read_env_file(Path("/nonexistent")) == {}
+
+
+def test_pc_text_engine_choice(monkeypatch):
+    from scripts import pc_ai_backend
+    assert pc_ai_backend.text_engine({"IALP_TEXT_ENGINE": "ollama"}) == "ollama"
+    assert pc_ai_backend.text_engine({"IALP_TEXT_ENGINE": "builtin"}) == "builtin"
+    expected = "builtin" if (ROOT / "data/models/Qwen3-4B/config.json").is_file() else "ollama"
+    assert pc_ai_backend.text_engine({}) == expected
+
+
+def test_builtin_qwen_start_restores_service_mode(monkeypatch):
+    import desktop
+    from scripts import pc_ai_backend
+    seen = {}
+    monkeypatch.setattr(desktop, "discover_gpu_runtime", lambda root: object())
+    monkeypatch.setattr(desktop, "start_packaged_gpu_sidecar",
+                        lambda on_spawn=None: seen.setdefault("mode", os.environ.get("IALP_MODEL_MODE")) or "started")
+    monkeypatch.setattr(desktop, "_set_model_mode", lambda mode: os.environ.__setitem__("IALP_MODEL_MODE", mode))
+    monkeypatch.setenv("IALP_MODEL_MODE", "service")
+    monkeypatch.delenv("IALP_PRELOAD_LLM", raising=False)
+    monkeypatch.delenv("IALP_AUTO_GPU", raising=False)
+    pc_ai_backend.start_builtin_qwen()
+    assert seen["mode"] is None and os.environ["IALP_MODEL_MODE"] == "service"
+    assert os.environ["IALP_AUTO_GPU"] == "1" and os.environ["IALP_PRELOAD_LLM"] == "1"
