@@ -7,7 +7,7 @@ import re
 import uuid
 from typing import Literal
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
@@ -19,7 +19,7 @@ from ..assistant_routing import (
 from ..ai_progress import publish_progress, check_cancelled
 from ..assistant_memory import require_conversation, remember_learning_preference, context_attachments, reuse_documents, selected_course_documents
 from ..config import settings
-from ..dependencies import CurrentUser, DB
+from ..dependencies import CurrentUser, DB, require_roles
 from ..document_ingestion import IngestedDocument, ingest_upload, remove_ingested_files
 from ..attachment_policy import retain_ai_attachments
 from ..learning_runtime import add_course_context, persist_learning_result, prepare_learning_payload
@@ -31,7 +31,11 @@ from ..schemas import ToolRunRequest
 from .tools import execute_tool, execute_tool_with_attachments, validate_tool_access
 
 
-router = APIRouter(prefix="/api/assistant", tags=["academic assistant"])
+# Only students (study) and lecturers (teaching) have a course assistant.
+# Administrators and advisors use their own dedicated pages.
+CHAT_ROLES = frozenset({Role.STUDENT, Role.TEACHER})
+router = APIRouter(prefix="/api/assistant", tags=["academic assistant"],
+                   dependencies=[Depends(require_roles(*CHAT_ROLES))])
 Style = Literal["balanced", "concise", "step_by_step", "exam_focus"]
 class ChatRequest(BaseModel):
     course_id: int = Field(gt=0)
@@ -106,8 +110,8 @@ def list_conversations(course_id: int, user: CurrentUser, db: DB):
 @router.post("/conversations")
 def create_conversation(payload: ConversationRequest, user: CurrentUser, db: DB):
     require_course_access(payload.course_id, user, db)
-    if user.role == Role.ADVISOR:
-        raise HTTPException(403, "Use the dedicated advisor controls.")
+    if user.role not in CHAT_ROLES:
+        raise HTTPException(403, "The course assistant is available to students and lecturers only.")
     row = AssistantConversation(id=uuid.uuid4().hex, user_id=user.id, course_id=payload.course_id,
                                 title=payload.title.strip() or "New chat")
     db.add(row)
@@ -279,11 +283,11 @@ async def _respond(course_id: int, prompt: str, files: list[UploadFile], user, d
     if previous_quiz:
         slugs = ["quiz-generator"]
     slug = slugs[0]
-    if user.role == Role.ADVISOR:
-        raise HTTPException(403, "Advisor tools use the dedicated risk and analytics controls.")
-    if slug == "tutoring-chatbot" and re.search(r"\b(?:grade|grading|mark|score)\b", tool_prompt, re.I) and user.role in {Role.ADMIN, Role.TEACHER}:
+    if user.role not in CHAT_ROLES:
+        raise HTTPException(403, "The course assistant is available to students and lecturers only.")
+    if slug == "tutoring-chatbot" and re.search(r"\b(?:grade|grading|mark|score)\b", tool_prompt, re.I) and user.role == Role.TEACHER:
         return _save_pair(user, course_id, prompt, "Use the Automated grader control below for a pre-score. It needs a clear student submission and rubric or reference material, and a teacher must review the result before publishing a grade.", None, None, None, db, conversation)
-    if slug == "tutoring-chatbot" and user.role not in {Role.ADMIN, Role.TEACHER, Role.STUDENT}:
+    if slug == "tutoring-chatbot" and user.role not in CHAT_ROLES:
         raise HTTPException(403, "No chat tool is available for this role")
     remember_learning_preference(tool_prompt, user, db)
     history = _recent(user, course_id, db, conversation)

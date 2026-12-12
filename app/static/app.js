@@ -25,6 +25,8 @@ const state = {
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
+// Feature access for the signed-in account (rules in roles.js; the API enforces them too).
+const canUse = (page) => canOpenPage(page, state.user);
 const demo = {
   admin: ["admin@ialp.local", "Admin123!"],
   teacher: ["teacher@ialp.local", "Teacher123!"],
@@ -131,52 +133,72 @@ async function enterApp() {
   $("#loginView").classList.add("hidden");
   $("#appView").classList.remove("hidden");
   $("#userName").textContent = state.user.full_name;
-  $("#userRole").textContent = ({ admin: "Administrator", teacher: "Lecturer", student: "Student", advisor: "Lecturer" }[state.user.role] || state.user.role) + (state.user.can_advise ? " · Advising" : "");
+  $("#userRole").textContent = (ROLE_LABELS[state.user.role] || state.user.role) + (state.user.can_advise && state.user.role !== "advisor" ? " · Advisor" : "");
   $("#userInitials").textContent = initials(state.user.full_name);
   $("#metricGrid").innerHTML = '<div class="empty-state">Loading your dashboard…</div>';
-  $("#peopleNavLabel").textContent = state.user.role === "admin" ? "Site users" : "Participants";
-  $("#peopleHeading").textContent = state.user.role === "admin" ? "Site users" : "Participants";
-  $("#peopleDescription").textContent = state.user.role === "admin" ? "Provision university accounts and assign academic roles. Lecturers enrol existing students into their units." : "Students enrolled in your assigned units appear here. Manage enrolments from My courses.";
-  const isManager = ["admin", "teacher"].includes(state.user.role);
-  $$(".manager-only").forEach((element) => element.classList.toggle("hidden", !isManager));
-  $$(".analytics-only").forEach((element) => element.classList.toggle("hidden", !["admin", "teacher", "advisor"].includes(state.user.role)));
-  $$(".admin-only").forEach((element) => element.classList.toggle("hidden", state.user.role !== "admin"));
-  $$(".student-only").forEach((element) => element.classList.toggle("hidden", state.user.role !== "student"));
+  applyRoleVisibility(state.user);
   $("#newRole").innerHTML = '<option value="student">Student</option><option value="teacher">Lecturer</option><option value="admin">Administrator</option>';
   await navigate("overview");
   await Promise.all([
     loadOverview(),
-    loadTools(),
-    loadCourses(),
-    loadActivities(),
-    loadAssistantPreference(),
+    canUse("tools") ? loadTools() : null,
+    canUse("courses") ? loadCourses() : null,
+    canUse("coursework") ? loadActivities() : null,
+    canUse("tools") ? loadAssistantPreference() : null,
+    canUse("advisees") ? loadAdviseePreview() : null,
+    canUse("audit") ? loadAuditPreview() : null,
   ]);
 }
 
 async function loadOverview() {
   const token = state.token;
   const role = state.user.role;
-  const [data, study] = await Promise.all([api("/api/dashboard"), api("/api/dashboard/study")]);
+  const [data, study] = await Promise.all([api("/api/dashboard"), role === "student" ? api("/api/dashboard/study") : null]);
   if (state.token !== token) return;
-  renderStudyHome(study);
+  if (study) renderStudyHome(study);
+  const firstName = state.user.full_name.split(/\s+/).find((part) => !/^(dr|prof|mr|mrs|ms|eng)\.?$/i.test(part)) || state.user.full_name;
   const copy = {
-    admin: ["Site dashboard", "Manage accounts and units, then review the platform's health and academic activity."],
-    teacher: ["Teaching dashboard", "Open your units to manage learning materials, activities and participants."],
-    student: ["Your learning dashboard", "Open your enrolled units, review resources and keep track of deadlines."],
-    advisor: ["Student support dashboard", "Review only the students assigned to you and coordinate supportive outreach."],
+    admin: ["Site overview", "Manage accounts and units, and keep an eye on activity across the site."],
+    teacher: [`Welcome, ${firstName}`, "Your units, upcoming coursework and the latest from your classes."],
+    student: [`Welcome back, ${firstName}`, "What is due, where you left off and your courses."],
+    advisor: [`Welcome, ${firstName}`, "Students assigned to you, with early-warning signals for supportive outreach."],
   }[role];
+  $("#overviewRoleLabel").textContent = ROLE_LABELS[role] || role;
   $("#welcomeHeading").textContent = copy[0];
   $("#welcomeCopy").textContent = copy[1];
   const labels = {
-    admin: { users: "Total users", teachers: "Teachers", students: "Students", courses: "Active courses" },
-    teacher: { courses: "My courses", students: "My students", ai_jobs: "AI jobs", tools: "Module contracts" },
-    student: { courses: "My courses", knowledge: "Knowledge score", engagement: "Engagement", tools: "Available tools" },
+    admin: { users: "Accounts", teachers: "Lecturers", students: "Students", courses: "Units" },
+    teacher: { courses: "Units you teach", students: "Students", ai_jobs: "AI requests", tools: "AI tools" },
+    student: { courses: "Enrolled courses", knowledge: "Knowledge score", engagement: "Engagement", tools: "Study tools" },
     advisor: { assigned_students: "Assigned students", tools: "Support tools" },
   }[role];
-  $("#metricGrid").innerHTML = Object.entries(data.metrics).map(([key, value]) => `<article class="metric-card"><span><i></i>${labels[key] || key}</span><strong>${escapeHtml(value)}${["knowledge", "engagement"].includes(key) ? "%" : ""}</strong></article>`).join("");
+  $("#metricGrid").innerHTML = Object.entries(data.metrics).map(([key, value]) => `<article class="metric-card"><span>${escapeHtml(labels[key] || label(key))}</span><strong>${escapeHtml(value)}${["knowledge", "engagement"].includes(key) ? "%" : ""}</strong></article>`).join("");
   $("#recentJobs").innerHTML = data.recent_jobs.length
-    ? data.recent_jobs.map((job) => `<div class="activity-item"><span class="activity-symbol">AI</span><div><strong>${escapeHtml(label(job.module))}</strong><small>${job.latency_ms} ms · ${escapeHtml(job.status)}</small></div><time>${new Date(job.created_at).toLocaleDateString()}</time></div>`).join("")
-    : '<div class="empty-state">Module activity will appear here after integration tests.</div>';
+    ? data.recent_jobs.map((job) => `<div class="list-row"><span class="row-icon">AI</span><div class="row-main"><strong>${escapeHtml(label(job.module))}</strong><small>${escapeHtml(label(job.status))} · ${job.latency_ms} ms</small></div><time>${new Date(job.created_at).toLocaleDateString()}</time></div>`).join("")
+    : '<p class="empty-state">Your AI requests will appear here.</p>';
+}
+
+async function loadAdviseePreview() {
+  const token = state.token;
+  const data = await api("/api/analytics/students");
+  if (state.token !== token) return;
+  const advisees = data.students.filter((student) => student.can_assess);
+  $("#adviseePreview").innerHTML = advisees.length
+    ? advisees.slice(0, 5).map((student) => `<div class="list-row"><span class="avatar">${escapeHtml(initials(student.name))}</span><div class="row-main"><strong>${escapeHtml(student.name)}</strong><small>${student.assessed_at ? `Last assessed ${escapeHtml(new Date(student.assessed_at).toLocaleDateString())}` : "Not assessed yet"}</small></div><span class="pill risk-${escapeHtml(student.risk_level)}">${escapeHtml(riskLabel(student))}</span></div>`).join("")
+    : '<p class="empty-state">No students are assigned to you yet. An administrator assigns advisees.</p>';
+}
+
+async function loadAuditPreview() {
+  const token = state.token;
+  const data = await api("/api/audit-logs?limit=6");
+  if (state.token !== token) return;
+  $("#auditPreview").innerHTML = data.items.length
+    ? data.items.map((item) => `<div class="list-row"><span class="row-icon">${escapeHtml(item.action.slice(0, 2).toUpperCase())}</span><div class="row-main"><strong>${escapeHtml(label(item.action.replace(/[._]/g, "-")))}</strong><small>${escapeHtml(item.target_type)} ${escapeHtml(item.target_id || "")}</small></div><time>${new Date(item.created_at).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}</time></div>`).join("")
+    : '<p class="empty-state">No activity recorded yet.</p>';
+}
+
+function riskLabel(student) {
+  return student.risk === null ? "Not assessed" : `${label(student.risk_level)} · ${Math.round(student.risk * 100)}%`;
 }
 
 async function loadTools() {
@@ -185,14 +207,15 @@ async function loadTools() {
   if (state.token !== token) return;
   state.tools = tools;
   const dedicated = state.tools.filter((tool) => !["quiz-generator", "slide-summarizer", "tutoring-chatbot"].includes(tool.slug));
-  $("#toolGrid").innerHTML = dedicated.length ? dedicated.map((tool) => `<article class="tool-card"><span class="tool-icon">${escapeHtml(tool.icon)}</span><h4>${escapeHtml(tool.name)}</h4><p>${escapeHtml(tool.description)}</p><button data-tool="${tool.slug}">Open tool →</button></article>`).join("") : '<p class="muted">No dedicated tools are available for this role.</p>';
+  $("#toolGrid").innerHTML = dedicated.length ? dedicated.map((tool) => `<button type="button" class="tool-card" data-tool="${tool.slug}"><span class="tool-icon">${escapeHtml(tool.icon)}</span><span class="tool-copy"><strong>${escapeHtml(tool.name)}</strong><small>${escapeHtml(tool.description)}</small></span></button>`).join("") : '<p class="muted">No other tools for your role.</p>';
+  $(".assistant-tool-rail").classList.toggle("hidden", !dedicated.length);
   $$('[data-tool]').forEach((button) => { button.onclick = () => openTool(button.dataset.tool); });
 }
 
 function setSpecializedToolsExpanded(expanded) {
   $("#specializedToolsBody").hidden = !expanded;
   $("#specializedToolsToggle").setAttribute("aria-expanded", String(expanded));
-  $("#specializedToolsToggle").textContent = expanded ? "Hide specialized tools" : "Show specialized tools";
+  $("#specializedToolsToggle").textContent = expanded ? "Hide" : "Show";
 }
 
 function openTool(slug) {
@@ -209,7 +232,7 @@ function openTool(slug) {
   const originality = slug === "plagiarism-detector";
   const engagement = slug === "engagement-detector";
   $("#toolDialogDescription").textContent = phaseOne
-    ? `${state.activeTool.description} This Phase 1 module uses the local GPU service when IALP is started with run-gpu.ps1.`
+    ? `${state.activeTool.description} Generated by the project's local AI model from your course material; check it before relying on it.`
     : originality
       ? `${state.activeTool.description} Results are screening evidence only and always require teacher review.`
       : `${state.activeTool.description} Results update the course-scoped live student model.`;
@@ -246,8 +269,8 @@ async function loadCourses() {
   state.courses = courses;
   renderCourseCards();
   $("#recentCourseList").innerHTML = state.courses.length
-    ? state.courses.slice(0, 4).map((course, index) => `<button class="recent-course-card" type="button" data-course-open="${course.id}"><span class="course-banner theme-${index % 4}" aria-hidden="true"><span>${escapeHtml(course.code)}</span></span><span class="recent-course-copy"><strong>${escapeHtml(course.title)}</strong><small>${escapeHtml(course.code)} · ${escapeHtml(course.teacher_name)}</small></span></button>`).join("")
-    : '<div class="empty-state">Your enrolled or assigned units will appear here.</div>';
+    ? state.courses.slice(0, 4).map((course, index) => `<button class="recent-course-card" type="button" data-course-open="${course.id}"><span class="course-banner theme-${index % 4}" aria-hidden="true">${escapeHtml(course.code)}</span><span class="recent-course-copy"><strong>${escapeHtml(course.title)}</strong><small>${escapeHtml(state.user.role === "student" ? course.teacher_name : `${course.student_count} student${course.student_count === 1 ? "" : "s"}`)}</small></span></button>`).join("")
+    : `<p class="empty-state">${state.user.role === "student" ? "You are not enrolled in any course yet." : state.user.role === "admin" ? "No units yet. Create the first one." : "No units are assigned to you yet."}</p>`;
   bindCourseOpenButtons();
   const options = state.courses.map((course) => `<option value="${course.id}">${escapeHtml(course.code)} · ${escapeHtml(course.title)}</option>`).join("");
   $("#materialCourse").innerHTML = options;
@@ -256,8 +279,8 @@ async function loadCourses() {
   const previousChatCourse = $("#assistantCourse").value;
   $("#assistantCourse").innerHTML = options;
   if (state.courses.some((course) => String(course.id) === previousChatCourse)) $("#assistantCourse").value = previousChatCourse;
-  $("#assistantPrompt").disabled = !state.courses.length || state.user.role === "advisor";
-  $("#assistantSend").disabled = !state.courses.length || state.user.role === "advisor";
+  $("#assistantPrompt").disabled = !state.courses.length || !canUse("tools");
+  $("#assistantSend").disabled = !state.courses.length || !canUse("tools");
   await loadAssistantConversations();
   await loadAssistantMessages();
   await loadAssistantContext();
@@ -280,8 +303,8 @@ function renderCourseCards() {
   courses.sort((left, right) => String(left[sort === "code" ? "code" : "title"]).localeCompare(String(right[sort === "code" ? "code" : "title"])));
   $("#courseGrid").classList.toggle("list-view", $("#courseView").value === "list");
   $("#courseGrid").innerHTML = courses.length
-    ? courses.map((course, index) => `<article class="course-card"><div class="course-banner theme-${index % 4}" aria-hidden="true"><span>${escapeHtml(course.code)}</span></div><div class="course-card-copy"><button class="course-title-link" type="button" data-course-open="${course.id}">${escapeHtml(course.title)} (${escapeHtml(course.code)})</button><p>${escapeHtml(course.teacher_name)} · ${course.student_count} student${course.student_count === 1 ? "" : "s"}</p><button class="course-open" type="button" data-course-open="${course.id}">Open unit <span aria-hidden="true">→</span></button></div></article>`).join("")
-    : '<div class="empty-state">No courses match this view.</div>';
+    ? courses.map((course, index) => `<article class="course-card"><div class="course-banner theme-${index % 4}" aria-hidden="true">${escapeHtml(course.code)}</div><div class="course-card-copy"><button class="course-title-link" type="button" data-course-open="${course.id}">${escapeHtml(course.title)}</button><p>${escapeHtml(course.code)} · ${escapeHtml(course.teacher_name)}${state.user.role === "student" ? "" : ` · ${course.student_count} student${course.student_count === 1 ? "" : "s"}`}</p><button class="text-button course-open" type="button" data-course-open="${course.id}">Open <span aria-hidden="true">→</span></button></div></article>`).join("")
+    : `<p class="empty-state">${state.courses.length ? "No units match your search." : state.user.role === "student" ? "You are not enrolled in any course yet." : "No units yet."}</p>`;
   bindCourseOpenButtons();
 }
 
@@ -307,11 +330,11 @@ async function loadCourseDetail() {
   ]);
   if (state.token !== token || state.selectedCourseId !== courseId) return;
   $("#courseDetailMaterials").innerHTML = materials.length
-    ? materials.map((item) => `<div class="course-resource"><span class="material-icon">${escapeHtml(item.name.split(".").pop().toUpperCase())}</span><div><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(lectureReadingLabel(item))}</small>${studyMaterialActions(courseId, item)}</div><button class="secondary compact" type="button" data-course-download="${item.id}">Download</button></div>`).join("")
-    : '<div class="empty-state">No lecture resources have been published for this unit.</div>';
+    ? materials.map((item) => `<div class="list-row"><span class="row-icon file-icon">${escapeHtml(item.name.split(".").pop().toUpperCase())}</span><div class="row-main"><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(lectureReadingLabel(item))}</small>${studyMaterialActions(courseId, item)}</div><button class="secondary compact" type="button" data-course-download="${item.id}">Download</button></div>`).join("")
+    : '<p class="empty-state">No lecture resources have been published for this unit.</p>';
   $("#courseDetailActivities").innerHTML = activities.length
-    ? activities.map((item) => `<div class="course-resource"><span class="course-activity-icon">${escapeHtml(item.kind.slice(0, 1).toUpperCase())}</span><div><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(label(item.kind))} · Due ${escapeHtml(activityDueLabel(item.due_at))}</small></div><span class="deadline-status">${escapeHtml(activityStatusLabel(item.status))}</span></div>`).join("")
-    : '<div class="empty-state">No activities have been scheduled for this unit.</div>';
+    ? activities.map((item) => `<div class="list-row"><span class="row-icon">${escapeHtml(item.kind.slice(0, 1).toUpperCase())}</span><div class="row-main"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(label(item.kind))} · Due ${escapeHtml(activityDueLabel(item.due_at))}</small></div><span class="pill status-${escapeHtml(item.status)}">${escapeHtml(activityStatusLabel(item.status))}</span></div>`).join("")
+    : '<p class="empty-state">No coursework has been scheduled for this unit.</p>';
   $$('[data-course-download]').forEach((button) => { button.onclick = () => downloadMaterial(courseId, button.dataset.courseDownload); });
 }
 
@@ -361,12 +384,12 @@ function renderAssistantHistory() {
   const active = state.assistantConversations.find(row => row.id === state.assistantConversationId);
   $("#assistantChatTitle").textContent = active?.title || "New chat";
   $("#assistantRenameChat").disabled = !active || state.assistantBusy;
-  $("#assistantNewChat").disabled = state.assistantBusy || !state.courses.length || state.user?.role === "advisor";
+  $("#assistantNewChat").disabled = state.assistantBusy || !state.courses.length || !canUse("tools");
 }
 
 async function loadAssistantConversations() {
   const course = $("#assistantCourse").value, token = state.token;
-  if (!course || state.user?.role === "advisor") {
+  if (!course || !canUse("tools")) {
     state.assistantConversations = []; state.assistantConversationId = null; renderAssistantHistory(); return;
   }
   const rows = await api(`/api/assistant/conversations?course_id=${encodeURIComponent(course)}`);
@@ -378,7 +401,7 @@ async function loadAssistantConversations() {
 
 async function createAssistantChat(clearDraft = true) {
   const course = $("#assistantCourse").value, token = state.token;
-  if (!course || state.user?.role === "advisor") return;
+  if (!course || !canUse("tools")) return;
   const row = await api("/api/assistant/conversations", {method: "POST", body: JSON.stringify({course_id: Number(course)})});
   if (state.token !== token || $("#assistantCourse").value !== course) return;
   state.assistantConversationId = row.id;
@@ -419,7 +442,7 @@ async function loadAssistantMessages() {
     feed.innerHTML = '<div class="assistant-empty"><strong>No course selected</strong><span>Join or create a course to start a course-aware chat.</span></div>';
     return;
   }
-  if (state.user.role === "advisor") {
+  if (!canUse("tools")) {
     feed.innerHTML = '<div class="assistant-empty"><strong>Advisor workspace</strong><span>Use the dedicated risk and analytics controls below.</span></div>';
     return;
   }
@@ -427,7 +450,9 @@ async function loadAssistantMessages() {
   if (state.token !== token || $("#assistantCourse").value !== courseId || state.assistantConversationId !== conversation) return;
   state.assistantMessages = messages;
   $("#assistantOlderMessages").classList.toggle("hidden", messages.length < 60);
-  feed.innerHTML = messages.length ? messages.map(renderAssistantMessage).join("") : '<div class="assistant-empty"><strong>Start with your course.</strong><span>Type / to choose Quiz generator, Slide summarizer, or Socratic tutor, or ask naturally for automatic selection. Attach a PDF, PPTX, or DOCX when needed.</span></div>';
+  feed.innerHTML = messages.length ? messages.map(renderAssistantMessage).join("") : (state.user.role === "student"
+    ? '<div class="assistant-empty"><strong>What would you like to study?</strong><span>Ask a question about your course, or type / to choose the quiz generator, slide summarizer or Socratic tutor. Attach a PDF, PPTX or DOCX when needed.</span></div>'
+    : '<div class="assistant-empty"><strong>Prepare teaching material</strong><span>Type /quiz to draft assessment questions or /summary to summarize a lecture. Attach lecture files or use the unit\'s saved resources.</span></div>');
   if (messages.at(-1)?.tool === "assistant-combined") {
     feed.scrollTop = 0;
     const latest = feed.querySelector(".assistant-message:last-child");
@@ -446,20 +471,21 @@ function lectureReadingLabel(item) {
 }
 
 function studyMaterialActions(courseId, item) {
-  if (item.status !== "ready" || state.user?.role === "advisor") return "";
-  return `<div class="study-material-actions">${[["explain", "Explain this"], ["summary", "Summarize"], ["quiz", "Practice questions"]].map(([action, title]) => `<button type="button" class="secondary compact" data-study-material="${item.id}" data-study-course="${courseId}" data-study-action="${action}">${title}</button>`).join("")}</div>`;
+  if (item.status !== "ready" || !canUse("tools")) return "";
+  const actions = state.user?.role === "student" ? [["explain", "Explain this"], ["summary", "Summarize"], ["quiz", "Practice questions"]] : [["summary", "Summarize"], ["quiz", "Draft a quiz"]];
+  return `<div class="study-material-actions">${actions.map(([action, title]) => `<button type="button" class="secondary compact" data-study-material="${item.id}" data-study-course="${courseId}" data-study-action="${action}">${title}</button>`).join("")}</div>`;
 }
 
 function renderStudyHome(study) {
-  $("#continueStudying").innerHTML = study.conversations.length ? study.conversations.map(item => `<button type="button" class="study-shortcut" data-resume-chat="${escapeHtml(item.id)}" data-study-course="${item.course_id}"><div><strong>${escapeHtml(item.title)}</strong><small>Resume your saved conversation and lecture context</small></div><span aria-hidden="true">→</span></button>`).join("") : '<p class="muted">Your saved study conversations will appear here. Start from a lecture in My courses.</p>';
-  $("#recentLectureList").innerHTML = study.recent_lectures.length ? study.recent_lectures.map(item => `<div class="study-shortcut"><div><strong>${escapeHtml(item.name)}</strong><small>Opened ${escapeHtml(new Date(item.visited_at).toLocaleDateString())}</small></div><button type="button" class="secondary compact" data-study-material="${item.id}" data-study-course="${item.course_id}" data-study-action="explain">Study again</button></div>`).join("") : '<p class="muted">Lectures you download or study will appear here, saved privately to your account.</p>';
+  $("#continueStudying").innerHTML = study.conversations.length ? study.conversations.map(item => `<button type="button" class="list-row list-button" data-resume-chat="${escapeHtml(item.id)}" data-study-course="${item.course_id}"><span class="row-icon">AI</span><span class="row-main"><strong>${escapeHtml(item.title)}</strong><small>Resume this conversation</small></span><span aria-hidden="true">→</span></button>`).join("") : '<p class="empty-state">Your study conversations will appear here. Open a lecture and choose Explain, Summarize or Practice.</p>';
+  $("#recentLectureList").innerHTML = study.recent_lectures.length ? study.recent_lectures.map(item => `<div class="list-row"><span class="row-icon file-icon">${escapeHtml(item.name.split(".").pop().toUpperCase())}</span><div class="row-main"><strong>${escapeHtml(item.name)}</strong><small>Opened ${escapeHtml(new Date(item.visited_at).toLocaleDateString())}</small></div><button type="button" class="secondary compact" data-study-material="${item.id}" data-study-course="${item.course_id}" data-study-action="explain">Study again</button></div>`).join("") : '<p class="empty-state">Lectures you download or study will appear here.</p>';
 }
 
 function renderDueSoon() {
   const now = Date.now(), week = now + 7 * 86400000;
   const items = state.calendarActivities.filter(item => item.is_published && new Date(item.due_at).getTime() <= week)
     .sort((a, b) => (new Date(a.due_at) < now) - (new Date(b.due_at) < now) || Math.abs(new Date(a.due_at) - now) - Math.abs(new Date(b.due_at) - now));
-  $("#studyToday").innerHTML = items.length ? items.slice(0, 6).map(item => `<div class="study-shortcut"><div><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.course_code)} · ${escapeHtml(activityDueLabel(item.due_at))}</small></div><span class="deadline-status">${new Date(item.due_at) < now ? "Overdue date" : "Due this week"}</span><button type="button" class="text-button" data-course-open="${item.course_id}">Open course</button></div>`).join("") : '<p class="muted">No scheduled deadlines due this week. Open a lecture to continue studying.</p>';
+  $("#studyToday").innerHTML = items.length ? items.slice(0, 6).map(item => `<button type="button" class="list-row list-button" data-course-open="${item.course_id}"><span class="date-badge"><strong>${new Date(item.due_at).getDate()}</strong><small>${new Date(item.due_at).toLocaleDateString([], { month: "short" })}</small></span><span class="row-main"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.course_code)} · ${escapeHtml(activityDueLabel(item.due_at))}</small></span><span class="pill ${new Date(item.due_at) < now ? "status-overdue" : "status-due_soon"}">${new Date(item.due_at) < now ? "Past due date" : "This week"}</span></button>`).join("") : '<p class="empty-state">Nothing is due this week.</p>';
   bindCourseOpenButtons();
 }
 
@@ -511,7 +537,7 @@ async function loadAssistantContext() {
   const course = $("#assistantCourse").value;
   const token = state.token;
   const conversation = state.assistantConversationId;
-  if (!course || state.user?.role === "advisor") { state.assistantDocuments = []; state.assistantConversationDocuments = []; renderAssistantAttachments(); return; }
+  if (!course || !canUse("tools")) { state.assistantDocuments = []; state.assistantConversationDocuments = []; renderAssistantAttachments(); return; }
   const context = await api(`/api/assistant/context?course_id=${encodeURIComponent(course)}${conversation ? `&conversation_id=${conversation}` : ""}`);
   if (state.token !== token || $("#assistantCourse").value !== course || state.assistantConversationId !== conversation) return;
   state.assistantDocuments = context.documents;
@@ -550,7 +576,7 @@ function renderChatCommandMenu() {
   const match = prompt.value.match(/^\/([^\s]*)$/);
   if (!match || prompt.disabled) { hideChatCommandMenu(); return; }
   const query = match[1].toLowerCase();
-  const matches = chatCommands.filter((item) => item.command.slice(1).startsWith(query) || item.name.toLowerCase().startsWith(query));
+  const matches = chatCommands.filter((item) => (item.command !== "/tutor" || state.user?.role === "student")).filter((item) => item.command.slice(1).startsWith(query) || item.name.toLowerCase().startsWith(query));
   const menu = $("#assistantCommandMenu");
   activeChatCommand = 0;
   menu.innerHTML = matches.length ? matches.map((item, index) => `<button type="button" id="chatCommandOption${index}" role="option" data-chat-command="${item.command}" aria-selected="${index === 0}"><span class="command-icon">${item.icon}</span><span><strong>${item.command} <small>${item.name}</small></strong><small>${item.description}</small></span></button>`).join("") : '<p>No chat tool matches. Use /quiz, /summary, or /tutor.</p>';
@@ -604,8 +630,8 @@ function renderTimeline() {
     && `${item.title} ${item.course_code}`.toLowerCase().includes(query))
     .sort((left, right) => new Date(left.due_at) - new Date(right.due_at));
   $("#upcomingActivities").innerHTML = items.length
-    ? items.slice(0, 8).map((item) => `<div class="deadline-row"><span class="deadline-date"><strong>${new Date(item.due_at).getDate()}</strong><small>${new Date(item.due_at).toLocaleDateString([], { month: "short" })}</small></span><div><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.course_code)} · ${escapeHtml(activityDueLabel(item.due_at))}</small></div><span class="activity-type">${escapeHtml(item.kind)}</span></div>`).join("")
-    : '<div class="empty-state">No upcoming activities match this view.</div>';
+    ? items.slice(0, 8).map((item) => `<div class="list-row"><span class="date-badge"><strong>${new Date(item.due_at).getDate()}</strong><small>${new Date(item.due_at).toLocaleDateString([], { month: "short" })}</small></span><div class="row-main"><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.course_code)} · ${escapeHtml(activityDueLabel(item.due_at))}</small></div><span class="pill">${escapeHtml(label(item.kind))}</span></div>`).join("")
+    : '<p class="empty-state">Nothing scheduled in this period.</p>';
 }
 
 async function loadActivities() {
@@ -618,10 +644,10 @@ async function loadActivities() {
   renderCalendar();
   renderTimeline();
   renderDueSoon();
-  $("#courseworkSummary").innerHTML = `<span><strong>${state.activities.length}</strong> items</span><span><strong>${state.activities.filter((item) => item.status === "due_soon").length}</strong> due soon</span><span><strong>${state.activities.filter((item) => item.status === "overdue").length}</strong> overdue</span>`;
+  $("#courseworkSummary").innerHTML = `<span><strong>${state.activities.length}</strong> total</span><span><strong>${state.activities.filter((item) => item.status === "due_soon").length}</strong> due soon</span><span><strong>${state.activities.filter((item) => item.status === "overdue").length}</strong> past due</span>`;
   $("#courseworkList").innerHTML = state.activities.length
-    ? state.activities.map((item) => `<article class="coursework-card status-${item.status}"><div class="coursework-kind"><span>${escapeHtml(item.kind.slice(0, 1).toUpperCase())}</span></div><div class="coursework-body"><div class="coursework-heading"><div><span class="course-code">${escapeHtml(item.course_code)}</span><span class="deadline-status">${escapeHtml(activityStatusLabel(item.status))}</span></div><time>${escapeHtml(activityDueLabel(item.due_at))}</time></div><h4>${escapeHtml(item.title)}</h4><p>${escapeHtml(item.description || "No additional instructions.")}</p><div class="coursework-meta"><span>${escapeHtml(label(item.kind))}</span>${item.max_points === null ? "" : `<span>${escapeHtml(item.max_points)} points</span>`}<span>Posted by ${escapeHtml(item.created_by)}</span></div></div>${["admin", "teacher"].includes(state.user.role) ? `<button class="danger-link archive-activity" data-archive-activity="${item.id}" aria-label="Archive ${escapeHtml(item.title)}">Archive</button>` : ""}</article>`).join("")
-    : '<div class="panel empty-state">No coursework has been scheduled for this course.</div>';
+    ? state.activities.map((item) => `<article class="coursework-card status-${item.status}"><span class="date-badge"><strong>${new Date(item.due_at).getDate()}</strong><small>${new Date(item.due_at).toLocaleDateString([], { month: "short" })}</small></span><div class="coursework-body"><div class="coursework-heading"><span class="course-code">${escapeHtml(item.course_code)}</span><span class="pill status-${escapeHtml(item.status)}">${escapeHtml(activityStatusLabel(item.status))}</span><time>${escapeHtml(activityDueLabel(item.due_at))}</time></div><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.description || "No additional instructions.")}</p><div class="coursework-meta"><span>${escapeHtml(label(item.kind))}</span>${item.max_points === null ? "" : `<span>${escapeHtml(item.max_points)} points</span>`}<span>Posted by ${escapeHtml(item.created_by)}</span></div></div>${state.user.role === "teacher" ? `<button class="danger-link archive-activity" data-archive-activity="${item.id}" aria-label="Archive ${escapeHtml(item.title)}">Archive</button>` : ""}</article>`).join("")
+    : `<div class="panel"><p class="empty-state">${state.user.role === "teacher" ? "No coursework yet. Use Add coursework to schedule an assignment, quiz or project." : "No coursework has been scheduled for your courses."}</p></div>`;
   $$('[data-archive-activity]').forEach((button) => { button.onclick = () => archiveActivity(button.dataset.archiveActivity); });
 }
 
@@ -638,7 +664,7 @@ async function loadPeople() {
   const people = await api("/api/users");
   if (state.token !== token) return;
   state.people = people;
-  $("#peopleTable").innerHTML = state.people.map((person) => `<tr><td><div class="person-cell"><span class="avatar">${escapeHtml(initials(person.full_name))}</span><div><strong>${escapeHtml(person.full_name)}</strong><br><small class="muted">${escapeHtml(person.email)}${person.username ? ` · ${escapeHtml(person.username)}` : ""}</small></div></div></td><td><span class="role-pill">${escapeHtml(person.role)}</span></td><td class="${person.is_active ? "status-active" : "muted"}">${person.is_active ? "● Active" : "○ Disabled"}</td><td>${person.role === "admin" ? "Site administration" : person.role === "teacher" ? "Assigned units" : person.role === "advisor" ? "Assigned students" : "Enrolled units"}</td></tr>`).join("");
+  renderPeople();
   const students = state.people.filter((person) => person.role === "student" && person.is_active);
   const advisors = state.people.filter((person) => person.can_advise && person.is_active);
   $("#advisorSelect").innerHTML = advisors.length
@@ -652,18 +678,29 @@ async function loadPeople() {
   $("#advisorForm button[type='submit']").disabled = !advisors.length || !students.length;
 }
 
+function renderPeople() {
+  const query = $("#peopleSearch").value.trim().toLowerCase();
+  const roleFilter = $("#peopleRoleFilter").value;
+  const access = { admin: "Site administration", teacher: "Units they teach", advisor: "Assigned advisees", student: "Enrolled units" };
+  const rows = state.people
+    .filter((person) => state.user.role === "admin" || person.role === "student")
+    .filter((person) => (!roleFilter || person.role === roleFilter) && `${person.full_name} ${person.email} ${person.username || ""}`.toLowerCase().includes(query));
+  $("#peopleTable").innerHTML = rows.length ? rows.map((person) => `<tr><td><div class="person-cell"><span class="avatar">${escapeHtml(initials(person.full_name))}</span><div><strong>${escapeHtml(person.full_name)}</strong><small class="muted">${escapeHtml(person.email)}${person.username ? ` · ${escapeHtml(person.username)}` : ""}</small></div></div></td><td><span class="pill role-${escapeHtml(person.role)}">${escapeHtml(ROLE_LABELS[person.role] || person.role)}${person.can_advise && person.role !== "advisor" ? " · Advisor" : ""}</span></td><td><span class="status-dot ${person.is_active ? "is-active" : ""}">${person.is_active ? "Active" : "Disabled"}</span></td><td class="muted">${access[person.role] || ""}</td></tr>`).join("")
+    : `<tr><td colspan="4"><p class="empty-state">${state.people.length ? "No one matches your search." : state.user.role === "teacher" ? "No students are enrolled in your units yet." : "No accounts yet."}</p></td></tr>`;
+}
+
 async function loadMaterials() {
   const courseId = $("#materialCourse").value;
   const token = state.token;
   if (!courseId) {
-    $("#materialList").innerHTML = '<div class="empty-state">No course selected.</div>';
+    $("#materialList").innerHTML = '<p class="empty-state">Choose a unit to see its files.</p>';
     return;
   }
   const materials = await api(`/api/courses/${courseId}/materials`);
   if (state.token !== token || $("#materialCourse").value !== courseId) return;
   $("#materialList").innerHTML = materials.length
-    ? materials.map((material) => `<div class="material-row"><span class="material-icon">${escapeHtml(material.name.split(".").pop().toUpperCase())}</span><div><strong>${escapeHtml(material.name)}</strong><small>${formatBytes(material.size_bytes)} · ${escapeHtml(lectureReadingLabel(material))}</small>${studyMaterialActions(courseId, material)}</div><div class="row-actions"><button class="secondary compact" data-download="${material.id}">Download</button>${["admin", "teacher"].includes(state.user.role) ? `<button class="danger-link" data-archive="${material.id}">Archive</button>` : ""}</div></div>`).join("")
-    : '<div class="empty-state">No course materials have been uploaded.</div>';
+    ? materials.map((material) => `<div class="list-row"><span class="row-icon file-icon">${escapeHtml(material.name.split(".").pop().toUpperCase())}</span><div class="row-main"><strong>${escapeHtml(material.name)}</strong><small>${formatBytes(material.size_bytes)} · ${escapeHtml(lectureReadingLabel(material))}</small>${studyMaterialActions(courseId, material)}</div><div class="row-actions"><button class="secondary compact" data-download="${material.id}">Download</button>${state.user.role === "teacher" ? `<button class="danger-link" data-archive="${material.id}">Archive</button>` : ""}</div></div>`).join("")
+    : `<p class="empty-state">${state.user.role === "teacher" ? "No files yet. Upload a lecture above." : "Your lecturer has not shared any files for this unit yet."}</p>`;
   $$('[data-download]').forEach((button) => { button.onclick = () => downloadMaterial(courseId, button.dataset.download); });
   $$('[data-archive]').forEach((button) => { button.onclick = () => archiveMaterial(courseId, button.dataset.archive); });
 }
@@ -676,8 +713,8 @@ async function searchKnowledge() {
   const results = $("#knowledgeResults");
   results.classList.remove("hidden");
   results.innerHTML = data.items.length
-    ? data.items.map((item) => `<div class="activity-item"><span class="material-icon">TXT</span><div><strong>${escapeHtml(item.document_name)}</strong><small>${escapeHtml(item.text)}</small></div></div>`).join("")
-    : '<div class="empty-state">No matching lecture content was found.</div>';
+    ? data.items.map((item) => `<div class="list-row"><span class="row-icon file-icon">TXT</span><div class="row-main"><strong>${escapeHtml(item.document_name)}</strong><small>${escapeHtml(item.text)}</small></div></div>`).join("")
+    : '<p class="empty-state">No matching lecture content was found.</p>';
 }
 
 async function uploadMaterial() {
@@ -736,36 +773,47 @@ async function loadEnrollments() {
   const students = await api(`/api/courses/${courseId}/students`);
   if (state.token !== token || $("#enrollmentCourse").value !== courseId) return;
   $("#enrollmentList").innerHTML = students.length
-    ? students.map((student) => `<div class="activity-item"><span class="avatar">${escapeHtml(initials(student.full_name))}</span><div><strong>${escapeHtml(student.full_name)}</strong><small>${escapeHtml(student.email)}</small></div><button class="danger-link" data-remove-student="${student.id}">Remove</button></div>`).join("")
-    : '<div class="empty-state">No students enrolled in this course.</div>';
+    ? students.map((student) => `<div class="list-row"><span class="avatar">${escapeHtml(initials(student.full_name))}</span><div class="row-main"><strong>${escapeHtml(student.full_name)}</strong><small>${escapeHtml(student.email)}</small></div><button type="button" class="danger-link" data-remove-student="${student.id}">Remove</button></div>`).join("")
+    : '<p class="empty-state">No students enrolled in this unit yet.</p>';
   $$('[data-remove-student]').forEach((button) => { button.onclick = async () => { await api(`/api/courses/${courseId}/students/${button.dataset.removeStudent}`, { method: "DELETE" }); toast("Student removed"); await Promise.all([loadEnrollments(), loadCourses(), loadOverview()]); }; });
 }
 
-async function loadAnalytics() {
-  if (state.user.role === "student") return;
+async function loadInsights() {
   const token = state.token;
-  const role = state.user.role;
-  const data = await api("/api/analytics/students");
-  const institutional = ["admin", "teacher"].includes(role) ? await api("/api/analytics/institutional") : null;
+  const [data, institutional] = await Promise.all([api("/api/analytics/students"), api("/api/analytics/institutional")]);
   if (state.token !== token) return;
-  const averageRisk = data.summary.average_risk === null ? "Restricted" : `${Math.round(data.summary.average_risk * 100)}%`;
-  $("#analyticsSummary").innerHTML = `<article class="metric-card"><span><i></i>Students</span><strong>${data.summary.total}</strong></article><article class="metric-card"><span><i></i>High risk</span><strong>${role === "advisor" ? data.summary.high_risk : "Restricted"}</strong></article><article class="metric-card"><span><i></i>Average risk</span><strong>${averageRisk}</strong></article>`;
-  $("#analyticsTable").innerHTML = data.students.map((student) => {
-    const factors = Array.isArray(student.top_factors) && student.top_factors.length
-      ? student.top_factors.slice(0, 2).map((factor) => `<small class="risk-factor">${escapeHtml(factor.label)}: ${factor.direction === "increases_risk" ? "raises" : "reduces"} estimate</small>`).join("")
-      : '<small class="muted">No model assessment yet</small>';
-    const action = student.can_assess ? `<button class="secondary compact" data-assess-risk="${student.student_id}" data-student-name="${escapeHtml(student.name)}">Assess</button>` : '<span class="muted">Restricted</span>';
-    return `<tr><td><strong>${escapeHtml(student.name)}</strong><br><small class="muted">${escapeHtml(student.email)}</small></td><td><span class="role-pill risk-${student.risk_level}">${escapeHtml(student.risk_level)}</span>${student.risk === null ? "" : `<br><small>${Math.round(student.risk * 100)}%</small>`}</td><td>${Math.round(student.engagement * 100)}%</td><td><div class="risk-factors">${factors}</div></td><td>${action}</td></tr>`;
-  }).join("");
+  const students = data.students;
+  const average = (values) => values.length ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length * 100) : null;
+  const masteryOf = (student) => Object.values(student.knowledge_state || {}).map(Number).filter((value) => !Number.isNaN(value));
+  const engagement = average(students.map((student) => student.engagement));
+  const mastery = average(students.flatMap(masteryOf));
+  $("#analyticsSummary").innerHTML = `<article class="metric-card"><span>Students</span><strong>${students.length}</strong></article><article class="metric-card"><span>Average engagement</span><strong>${engagement === null ? "—" : `${engagement}%`}</strong></article><article class="metric-card"><span>Average mastery</span><strong>${mastery === null ? "—" : `${mastery}%`}</strong></article><article class="metric-card"><span>Topics with evidence</span><strong>${institutional.topic_mastery.length}</strong></article>`;
+  $("#analyticsTable").innerHTML = students.length ? students.map((student) => {
+    const values = masteryOf(student);
+    const studentMastery = average(values);
+    return `<tr><td><div class="person-cell"><span class="avatar">${escapeHtml(initials(student.name))}</span><div><strong>${escapeHtml(student.name)}</strong><small class="muted">${escapeHtml(student.email)}</small></div></div></td><td><div class="meter" aria-label="Engagement ${Math.round(student.engagement * 100)}%"><span style="width:${Math.round(student.engagement * 100)}%"></span></div><small>${Math.round(student.engagement * 100)}%</small></td><td>${values.length}</td><td>${studentMastery === null ? '<span class="muted">No practice yet</span>' : `${studentMastery}%`}</td></tr>`;
+  }).join("") : `<tr><td colspan="4"><p class="empty-state">${state.user.role === "teacher" ? "No students are enrolled in your units yet." : "No active students yet."}</p></td></tr>`;
   const panel = $("#institutionalAnalytics");
-  panel.classList.toggle("hidden", !institutional);
-  if (institutional) {
-    const mastery = institutional.topic_mastery.length
-      ? institutional.topic_mastery.slice(0, 8).map((item) => `<div class="activity-item"><div><strong>${escapeHtml(item.concept)}</strong><small>${item.learners} learner${item.learners === 1 ? "" : "s"}</small></div><span>${Math.round(item.average_mastery * 100)}%</span></div>`).join("")
-      : '<div class="empty-state">Mastery evidence appears after adaptive practice responses.</div>';
-    const experiments = Object.entries(institutional.path_experiment).map(([variant, count]) => `${escapeHtml(label(variant))}: ${count}`).join(" · ") || "No assignments yet";
-    panel.innerHTML = `<div class="panel-head"><div><p class="eyebrow accent">INSTITUTIONAL FEEDBACK LOOP</p><h3>Course mastery and experiments</h3></div><small>${escapeHtml(experiments)}</small></div><div class="activity-list">${mastery}</div>`;
-  }
+  panel.classList.remove("hidden");
+  const topics = institutional.topic_mastery.length
+    ? institutional.topic_mastery.slice(0, 8).map((item) => `<div class="list-row"><div class="row-main"><strong>${escapeHtml(item.concept)}</strong><small>${item.learners} learner${item.learners === 1 ? "" : "s"}</small></div><div class="meter wide-meter"><span style="width:${Math.round(item.average_mastery * 100)}%"></span></div><strong>${Math.round(item.average_mastery * 100)}%</strong></div>`).join("")
+    : '<p class="empty-state">Topic mastery appears once students answer practice questions.</p>';
+  panel.innerHTML = `<div class="panel-head"><h2>Topic mastery</h2></div><div class="list">${topics}</div>`;
+}
+
+async function loadAdvisees() {
+  const token = state.token;
+  const data = await api("/api/analytics/students");
+  if (state.token !== token) return;
+  const advisees = data.students.filter((student) => student.can_assess);
+  const assessed = advisees.filter((student) => student.risk !== null);
+  $("#adviseeSummary").innerHTML = `<article class="metric-card"><span>Advisees</span><strong>${advisees.length}</strong></article><article class="metric-card"><span>Assessed</span><strong>${assessed.length}</strong></article><article class="metric-card"><span>High risk</span><strong>${advisees.filter((student) => student.risk_level === "high").length}</strong></article><article class="metric-card"><span>Average risk</span><strong>${assessed.length ? `${Math.round(assessed.reduce((sum, student) => sum + student.risk, 0) / assessed.length * 100)}%` : "—"}</strong></article>`;
+  $("#adviseeTable").innerHTML = advisees.length ? advisees.map((student) => {
+    const factors = Array.isArray(student.top_factors) && student.top_factors.length
+      ? student.top_factors.slice(0, 2).map((factor) => `<small class="risk-factor">${escapeHtml(factor.label)}: ${factor.direction === "increases_risk" ? "raises" : "lowers"} the estimate</small>`).join("")
+      : '<small class="muted">No assessment yet</small>';
+    return `<tr><td><div class="person-cell"><span class="avatar">${escapeHtml(initials(student.name))}</span><div><strong>${escapeHtml(student.name)}</strong><small class="muted">${escapeHtml(student.email)}</small></div></div></td><td><span class="pill risk-${escapeHtml(student.risk_level)}">${escapeHtml(riskLabel(student))}</span></td><td>${Math.round(student.engagement * 100)}%</td><td><div class="risk-factors">${factors}</div></td><td><button class="secondary compact" data-assess-risk="${student.student_id}" data-student-name="${escapeHtml(student.name)}">${student.risk === null ? "Assess" : "Reassess"}</button></td></tr>`;
+  }).join("") : '<tr><td colspan="5"><p class="empty-state">No students are assigned to you yet. An administrator assigns advisees.</p></td></tr>';
   $$('[data-assess-risk]').forEach((button) => {
     button.onclick = () => {
       state.activeRiskStudent = Number(button.dataset.assessRisk);
@@ -781,7 +829,7 @@ async function loadAudit() {
   const token = state.token;
   const data = await api("/api/audit-logs?limit=100");
   if (state.token !== token) return;
-  $("#auditTable").innerHTML = data.items.map((item) => `<tr><td>${new Date(item.created_at).toLocaleString()}</td><td><strong>${escapeHtml(item.action)}</strong></td><td>${item.actor_id ?? "System"}</td><td>${escapeHtml(item.target_type)} ${escapeHtml(item.target_id || "")}</td></tr>`).join("");
+  $("#auditTable").innerHTML = data.items.map((item) => `<tr><td class="nowrap">${new Date(item.created_at).toLocaleString()}</td><td><strong>${escapeHtml(item.action)}</strong></td><td>${item.actor_id === null || item.actor_id === undefined ? "System" : `User #${escapeHtml(item.actor_id)}`}</td><td class="muted">${escapeHtml(item.target_type)} ${escapeHtml(item.target_id || "")}</td></tr>`).join("") || '<tr><td colspan="4"><p class="empty-state">No activity recorded yet.</p></td></tr>';
 }
 
 async function loadPrivacy() {
@@ -793,34 +841,36 @@ async function loadPrivacy() {
 }
 
 async function navigate(page) {
-  const pageTitles = {
-    overview: "Dashboard",
-    tools: "AI study support",
-    courses: "My courses",
-    courseDetail: state.courses.find((item) => item.id === state.selectedCourseId)?.title || "Unit",
-    coursework: "Timeline",
-    materials: "Course resources",
-    people: state.user.role === "admin" ? "Site users" : "Participants",
-    analytics: "Student support",
-    audit: "Site administration",
-    privacy: "Privacy",
-    campus: "Shared campus",
-  };
+  // Never show another role's page, even when a stale link or button asks for it.
+  if (!canUse(page)) page = "overview";
+  const title = page === "courseDetail" ? (state.courses.find((item) => item.id === state.selectedCourseId)?.title || "Unit") : pageLabel(page, state.user);
   $$(".page").forEach((element) => element.classList.remove("active"));
   $(`#${page}Page`).classList.add("active");
-  $$(".nav-item[data-page]").forEach((element) => element.classList.toggle("active", element.dataset.page === page));
-  $("#pageTitle").textContent = pageTitles[page] || page;
-  $("#pageKicker").textContent = page === "courseDetail" ? "MY COURSES / UNIT" : page === "overview" ? "DASHBOARD" : "ACADEMIC WORKSPACE";
-  $(".sidebar").classList.remove("open");
-  $("#menuBtn").setAttribute("aria-expanded", "false");
+  const navPage = page === "courseDetail" ? "courses" : page;
+  $$(".nav-item[data-page]").forEach((element) => {
+    element.classList.toggle("active", element.dataset.page === navPage);
+    if (element.dataset.page === navPage) element.setAttribute("aria-current", "page"); else element.removeAttribute("aria-current");
+  });
+  $("#pageTitle").textContent = title;
+  $("#pageKicker").textContent = page === "overview" ? "DASHBOARD" : pageLabel(navPage, state.user).toUpperCase();
+  document.title = `${title} · IALP`;
+  setMenuOpen(false);
+  window.scrollTo({ top: 0 });
   if (page === "courseDetail") await loadCourseDetail();
   if (page === "materials") await loadMaterials();
   if (page === "coursework") await loadActivities();
   if (page === "people") await loadPeople();
-  if (page === "analytics") await loadAnalytics();
+  if (page === "analytics") await loadInsights();
+  if (page === "advisees") await loadAdvisees();
   if (page === "audit") await loadAudit();
   if (page === "privacy") await loadPrivacy();
   if (page === "campus") await window.loadCampus();
+}
+
+function setMenuOpen(open) {
+  $(".sidebar").classList.toggle("open", open);
+  document.body.classList.toggle("menu-open", open);
+  $("#menuBtn").setAttribute("aria-expanded", String(open));
 }
 
 $("#loginForm").onsubmit = async (event) => {
@@ -831,8 +881,15 @@ $("#loginForm").onsubmit = async (event) => {
 
 $$('[data-demo]').forEach((button) => { button.onclick = () => { [$("#email").value, $("#password").value] = demo[button.dataset.demo]; }; });
 $("#logoutBtn").onclick = async () => { try { await api("/api/auth/logout", { method: "POST" }); } finally { logout(); } };
-$$(".nav-item[data-page]").forEach((button) => { button.onclick = () => navigate(button.dataset.page); });
-$$('[data-go]').forEach((button) => { button.onclick = () => navigate(button.dataset.go); });
+$$(".nav-item[data-page]").forEach((button) => { button.onclick = () => navigate(button.dataset.page).catch((error) => toast(error.message, true)); });
+$$('[data-go]').forEach((button) => { button.onclick = () => navigate(button.dataset.go).catch((error) => toast(error.message, true)); });
+$$("[data-close-menu]").forEach((element) => { element.onclick = () => setMenuOpen(false); });
+document.addEventListener("keydown", (event) => { if (event.key === "Escape" && document.body.classList.contains("menu-open")) setMenuOpen(false); });
+$("#peopleSearch").oninput = renderPeople;
+$("#peopleRoleFilter").onchange = renderPeople;
+$("#overviewAddUserBtn").onclick = () => $("#addUserBtn").click();
+$("#overviewAddCourseBtn").onclick = () => $("#addCourseBtn").click();
+$("#overviewAddActivityBtn").onclick = () => $("#addActivityBtn").click();
 $("#assistantCourse").onchange = async () => {
   state.assistantConversationId = null; state.assistantMessages = []; state.assistantConversationDocuments = [];
   $("#assistantFiles").value = ""; $("#assistantPrompt").value = "";
@@ -1066,7 +1123,7 @@ $("#assistantForm").onsubmit = async (event) => {
     }
   }
 };
-$("#menuBtn").onclick = () => { const open = $(".sidebar").classList.toggle("open"); $("#menuBtn").setAttribute("aria-expanded", String(open)); };
+$("#menuBtn").onclick = () => setMenuOpen(!$(".sidebar").classList.contains("open"));
 document.addEventListener("visibilitychange", () => { if (state.engagementOpenedAt !== null) state.engagementFocusChanges += 1; });
 function stopEngagementCamera() {
   state.engagementCaptureController?.abort();
@@ -1221,7 +1278,7 @@ $("#riskForm").onsubmit = async (event) => {
     $("#riskResult").innerHTML = `<div class="result-heading"><div><span>Student support risk estimate</span><small>${escapeHtml(result.model_version)}</small></div><strong class="result-status result-status-review">Advisor review</strong></div><div class="result-content"><div class="grade-score"><strong>${Math.round(result.risk_probability * 100)}%</strong><span>estimated risk · ${escapeHtml(label(result.risk_level))}</span></div><p class="review-notice">This is a screening estimate, not a prediction of an individual outcome. Check the input data and discuss support with the student.</p><p>${result.warning_triggered ? "The warning threshold was reached. Review the factors and consider supportive outreach." : "The warning threshold was not reached. Continue normal monitoring."}</p>${factors ? `<details class="result-expand"><summary>Contributing factors (${result.top_factors.length})</summary><ol>${factors}</ol></details>` : ""}</div>`;
     $("#riskResult").classList.remove("hidden");
     toast("Risk assessment saved for advisor review");
-    await loadAnalytics();
+    await Promise.all([loadAdvisees(), loadAdviseePreview()]);
   } catch (error) { toast(error.message, true); } finally { button.disabled = false; button.innerHTML = 'Calculate risk <span>✦</span>'; }
 };
 $("#userForm").onsubmit = async (event) => {
@@ -1308,7 +1365,7 @@ function markBackendOffline() {
   state.backendAvailable = false;
   const status = $("#backendAvailability");
   status.dataset.state = "offline";
-  status.innerHTML = 'Backend unavailable. Check the server or website launcher, then try again. <button type="button" class="text-button" data-retry-backend>Check again</button>';
+  status.innerHTML = 'Cannot reach the server. <button type="button" class="text-button" data-retry-backend>Try again</button>';
   $("#assistantSend").disabled = true;
   $("#loginForm button[type=submit]").disabled = true;
 }
@@ -1325,9 +1382,10 @@ async function checkBackendAvailability() {
     if (health.app !== "IALP" || health.database !== "healthy") throw new Error("Not available");
     state.backendAvailable = true;
     $("#backendAvailability").dataset.state = "online";
-    $("#backendAvailability").textContent = "Backend connected · Your courses, chats and files are available";
+    $("#backendAvailability").textContent = "Connected";
+    if (!aiBackend.split && $("#aiHealth")) { $("#aiHealth").textContent = "Online"; $("#aiHealth").className = "status-ok"; }
     $("#loginForm button[type=submit]").disabled = false;
-    $("#assistantSend").disabled = state.assistantBusy || !state.courses.length || state.user?.role === "advisor";
+    $("#assistantSend").disabled = state.assistantBusy || !state.courses.length || !canUse("tools");
     if (aiBackend.split) showAiBackendStatus(await refreshAiBackend(true));
     if (state.connectionRecovery && state.token && !state.user) {
       state.connectionRecovery = false;
@@ -1341,15 +1399,51 @@ function showAiBackendStatus(ai) {
   const status = $("#backendAvailability");
   status.dataset.state = ai.online ? "online" : "partial";
   status.textContent = ai.online
-    ? (ai.ready ? "Website connected · AI PC online" : `Website connected · AI PC starting${ai.stage ? `: ${ai.stage}` : ""}`)
-    : "Website connected · AI PC offline (courses, deadlines and files still work)";
+    ? (ai.ready ? "Connected · AI online" : `Connected · AI starting${ai.stage ? `: ${ai.stage}` : ""}`)
+    : "Connected · AI offline (courses, deadlines and files still work)";
+  const health = $("#aiHealth");
+  if (health) { health.textContent = ai.online ? (ai.ready ? "Online" : "Starting") : "Offline"; health.className = ai.online ? (ai.ready ? "status-ok" : "status-warn") : "status-off"; }
   const banner = $("#startupBanner");
   banner.classList.toggle("hidden", ai.ready || !ai.online);
   if (ai.online && !ai.ready) banner.textContent = `${ai.stage || "The AI PC is preparing its models"}... Courses and materials are available.`;
 }
 document.addEventListener("ialp:ai-backend", (event) => showAiBackendStatus(event.detail));
-// On the hosted website every record already lives in Supabase; the separate desktop campus bridge is not used.
-if (aiBackend.split) document.querySelector('[data-page="campus"]')?.classList.add("hidden");
+// Interactive practice: check a generated MCQ and, for students, record the
+// response with the adaptive-difficulty model (feeds mastery, the learning
+// path and advising analytics).
+document.addEventListener("click", async (event) => {
+  const option = event.target.closest(".practice-option");
+  if (!option || option.disabled) return;
+  const list = option.closest("[data-practice-question]");
+  const article = option.closest(".result-item");
+  const feedback = article?.querySelector(".practice-feedback");
+  const correct = option.dataset.practiceCorrect === "1";
+  list.querySelectorAll(".practice-option").forEach((button) => {
+    button.disabled = true;
+    if (button.dataset.practiceCorrect === "1") button.classList.add("practice-correct");
+  });
+  if (!correct) option.classList.add("practice-wrong");
+  article?.querySelector("details")?.setAttribute("open", "");
+  if (feedback) feedback.textContent = correct ? "Correct." : "Not quite. The correct answer is highlighted.";
+  const courseId = Number(option.closest("#toolResult") ? $("#toolCourse").value : $("#assistantCourse").value);
+  if (state.user?.role !== "student" || !courseId) return;
+  try {
+    const data = await api("/api/tools/adaptive-difficulty/run", {method: "POST", body: JSON.stringify({course_id: courseId, input: {
+      concept: list.dataset.practiceConcept, item_id: list.dataset.practiceQuestion,
+      item_difficulty: Number(list.dataset.practiceDifficulty), answer_correct: correct}})});
+    if (feedback) feedback.textContent += ` Your mastery estimate for this topic is now ${Math.round(data.result.mastery_probability * 100)}% (${data.result.response_count} answered).`;
+  } catch (error) {
+    if (feedback) feedback.textContent += ` (Progress was not saved: ${error.message})`;
+  }
+});
+// The hosted website always uses the model running on the project PC: no AI settings for anyone.
+if (aiBackend.split) {
+  $("#llmSettingsBtn")?.classList.add("hidden");
+  const chatNote = $("#chatHistoryNote");
+  if (chatNote) chatNote.textContent = "Chats are saved to your account. AI uploads are deleted after processing; reattach them for a new lecture-based request.";
+  const modelsNote = $("#privacyModelsNote");
+  if (modelsNote) modelsNote.textContent = "All AI runs on the project's own PC with one local model (Qwen3-VL). Your requests and lecture images are not sent to any third-party AI service, and there are no AI settings or API keys to manage.";
+}
 pollStartup();
 checkBackendAvailability();
 (async () => { if (state.token) { try { await enterApp(); } catch { state.connectionRecovery = Boolean(state.token); checkBackendAvailability(); } } })();

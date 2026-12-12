@@ -14,7 +14,13 @@ def get_llm_preference(user, db) -> dict:
     from ai_services.llamacpp_backend import llamacpp_enabled, llamacpp_model
     if llamacpp_enabled():
         # The PC runs exactly one llama.cpp model; everyone uses it.
-        return {"provider": "ollama", "model": llamacpp_model(), "locked": not owner, "engine": "llamacpp"}
+        return {"provider": "ollama", "model": llamacpp_model(), "locked": True, "managed": True, "engine": "llamacpp"}
+    from .deployment_role import is_ai
+    if is_ai():
+        # Hosted website: the PC decides the model; no per-account choice.
+        local_model = os.getenv("IALP_LOCAL_TEXT_MODEL", "").strip()
+        return ({"provider": "ollama", "model": local_model, "locked": True, "managed": True} if local_model
+                else {"provider": "qwen", "model": "", "locked": True, "managed": True})
     record = db.get(LLMPreference, user.id) if db is not None else None
     if owner and record:
         return {"provider": record.provider, "model": record.model, "locked": False}

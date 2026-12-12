@@ -112,3 +112,34 @@ def test_pc_engine_defaults_and_command(tmp_path):
     assert pc_ai_backend.text_engine({**env, "IALP_TEXT_ENGINE": "ollama"}) == "ollama"
     missing = {"IALP_LLAMA_SERVER": str(tmp_path / "none.exe"), "IALP_GGUF_MODEL": str(model)}
     assert pc_ai_backend.text_engine(missing) != "llamacpp"
+
+
+def test_ai_role_has_no_ai_settings(server, monkeypatch):
+    """Hosted website: the PC model is the only AI and nobody can reconfigure it."""
+    monkeypatch.setenv("IALP_DEPLOYMENT_ROLE", "ai")
+    monkeypatch.setenv("GEMINI_API_KEY", "should-be-ignored")
+    monkeypatch.setenv("IALP_LLM_PROVIDER", "gemini")
+    from fastapi.testclient import TestClient
+    from app.cloud_ai import gemini_configuration
+    from app.database import Base, engine
+    from app.main import create_app
+    assert gemini_configuration().enabled is False
+    Base.metadata.create_all(engine)
+    client = TestClient(create_app())
+    for method, path in (("PUT", "/api/llm/settings"), ("PUT", "/api/llm/cloud-settings"), ("POST", "/api/llm/cloud-settings/test")):
+        response = client.request(method, path, json={})
+        assert response.status_code == 403 and "managed" in response.json()["detail"]
+
+
+def test_ai_role_preference_is_locked_without_llamacpp(monkeypatch):
+    monkeypatch.delenv("IALP_LLAMACPP_URL", raising=False)
+    monkeypatch.setenv("IALP_DEPLOYMENT_ROLE", "ai")
+    monkeypatch.setenv("IALP_LOCAL_TEXT_MODEL", "qwen3.5:4b")
+    from app.llm_preferences import get_llm_preference
+    from app.models import Role
+
+    class Admin:
+        id, role, email = 1, Role.ADMIN, "owner@ialp.local"
+
+    preference = get_llm_preference(Admin(), None)
+    assert preference == {"provider": "ollama", "model": "qwen3.5:4b", "locked": True, "managed": True}

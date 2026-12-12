@@ -199,6 +199,8 @@ def configure() -> None:
         os.environ["IALP_LOCAL_TEXT_MODEL"] = os.environ["IALP_LLAMACPP_MODEL_NAME"]
         os.environ.setdefault("IALP_VISION_PROVIDER", "ollama")  # Routed to llama.cpp.
         os.environ.setdefault("IALP_VISION_MODEL", os.environ["IALP_LLAMACPP_MODEL_NAME"])
+    elif engine == "ollama":
+        os.environ.setdefault("IALP_LOCAL_TEXT_MODEL", os.getenv("IALP_DEFAULT_TEXT_MODEL", "qwen3.5:4b"))
     elif engine == "builtin":
         # Qwen3-4B reads text only; lecture images need Ollama or Gemini vision.
         os.environ.setdefault("IALP_VISION_PROVIDER", "off")

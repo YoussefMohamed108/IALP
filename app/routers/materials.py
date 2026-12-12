@@ -31,7 +31,7 @@ def list_materials(course_id: int, user: CurrentUser, db: DB):
 
 
 @router.post("/{course_id}/materials", status_code=201)
-async def upload_material(course_id: int, db: DB, actor: User = Depends(require_roles(Role.ADMIN, Role.TEACHER)), file: UploadFile = File(...)):
+async def upload_material(course_id: int, db: DB, actor: User = Depends(require_roles(Role.TEACHER)), file: UploadFile = File(...)):
     require_course_access(course_id, actor, db, manage=True)
     stored = None
     visual = None

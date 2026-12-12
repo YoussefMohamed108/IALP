@@ -23,7 +23,7 @@ from ..config import settings
 from ..database import SessionLocal
 from ..dependencies import CurrentUser, DB
 from ..document_ingestion import SUPPORTED_DOCUMENTS, store_upload
-from ..models import Role, User, WebTask
+from ..models import User, WebTask
 from ..rate_limit import reject_if_limited
 from ..schemas import ToolRunRequest
 from . import assistant, tools
@@ -76,8 +76,8 @@ def _check(kind, slug, course_id, prompt, user, db):
     if kind == "assistant":
         assistant.ChatRequest(course_id=course_id, prompt=prompt)
         require_course_access(course_id, user, db)
-        if user.role == Role.ADVISOR:
-            raise HTTPException(403, "Advisor tools use the dedicated controls.")
+        if user.role not in assistant.CHAT_ROLES:
+            raise HTTPException(403, "The course assistant is available to students and lecturers only.")
         selected, text = assistant.parse_tool_command(prompt)
         for tool in [selected] if selected else assistant.route_tools(text, user.role):
             tools.validate_tool_access(tool, user, db, course_id)

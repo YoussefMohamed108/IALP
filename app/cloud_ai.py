@@ -88,6 +88,10 @@ def encryption_cipher():
 
 
 def gemini_configuration(db=None):
+    from .deployment_role import is_ai
+    if is_ai():
+        # Hosted website: only the PC's local model is used. Saved cloud keys are ignored.
+        return GeminiConfiguration(enabled=False)
     if db is None:
         with SessionLocal() as session:
             return gemini_configuration(session)

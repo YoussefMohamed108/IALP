@@ -46,16 +46,18 @@ class ToolDefinition:
     endpoint_env: str
 
 
+# Each tool belongs to the roles that use it in practice: administrators manage
+# the site and do not get learning tools; advising is a separate capability.
 TOOLS = (
-    ToolDefinition("quiz-generator", "Quiz generator", "Create private practice MCQs and teacher-reviewed assessments from course material.", "QZ", (Role.ADMIN, Role.TEACHER, Role.STUDENT), "QUIZ_SERVICE_URL"),
-    ToolDefinition("automated-grader", "Automated grader", "Pre-score English submissions with rubric-level explanations.", "AG", (Role.ADMIN, Role.TEACHER), "GRADING_SERVICE_URL"),
+    ToolDefinition("quiz-generator", "Quiz generator", "Create private practice MCQs and teacher-reviewed assessments from course material.", "QZ", (Role.TEACHER, Role.STUDENT), "QUIZ_SERVICE_URL"),
+    ToolDefinition("automated-grader", "Automated grader", "Pre-score English submissions with rubric-level explanations.", "AG", (Role.TEACHER,), "GRADING_SERVICE_URL"),
     ToolDefinition("dropout-predictor", "Dropout predictor", "Identify at-risk students with explainable risk factors.", "DP", (Role.ADVISOR,), "DROPOUT_SERVICE_URL"),
-    ToolDefinition("path-recommender", "Learning path", "Recommend the next topic using the live student model.", "LP", (Role.ADMIN, Role.TEACHER, Role.STUDENT), "PATH_SERVICE_URL"),
-    ToolDefinition("plagiarism-detector", "Originality check", "Detect copied, paraphrased, and AI-like content for review.", "OC", (Role.ADMIN, Role.TEACHER), "PLAGIARISM_SERVICE_URL"),
-    ToolDefinition("tutoring-chatbot", "Socratic tutor", "Answer questions using retrieved course material and calibrated hints.", "ST", (Role.ADMIN, Role.TEACHER, Role.STUDENT), "CHATBOT_SERVICE_URL"),
-    ToolDefinition("adaptive-difficulty", "Adaptive difficulty", "Estimate ability and choose an appropriate next question.", "AD", (Role.ADMIN, Role.TEACHER, Role.STUDENT), "DIFFICULTY_SERVICE_URL"),
+    ToolDefinition("path-recommender", "Learning path", "Recommend the next topic using the live student model.", "LP", (Role.STUDENT,), "PATH_SERVICE_URL"),
+    ToolDefinition("plagiarism-detector", "Originality check", "Detect copied, paraphrased, and AI-like content for review.", "OC", (Role.TEACHER,), "PLAGIARISM_SERVICE_URL"),
+    ToolDefinition("tutoring-chatbot", "Socratic tutor", "Answer questions using retrieved course material and calibrated hints.", "ST", (Role.TEACHER, Role.STUDENT), "CHATBOT_SERVICE_URL"),
+    ToolDefinition("adaptive-difficulty", "Adaptive difficulty", "Estimate ability and choose an appropriate next question.", "AD", (Role.STUDENT,), "DIFFICULTY_SERVICE_URL"),
     ToolDefinition("engagement-detector", "Engagement check", "Analyze your opt-in engagement signals with explicit consent.", "ED", (Role.STUDENT,), "ENGAGEMENT_SERVICE_URL"),
-    ToolDefinition("slide-summarizer", "Slide summarizer", "Turn course slides into summaries, key points, and study cards.", "SS", (Role.ADMIN, Role.TEACHER, Role.STUDENT), "SUMMARY_SERVICE_URL"),
+    ToolDefinition("slide-summarizer", "Slide summarizer", "Turn course slides into summaries, key points, and study cards.", "SS", (Role.TEACHER, Role.STUDENT), "SUMMARY_SERVICE_URL"),
 )
 
 TOOL_MAP = {tool.slug: tool for tool in TOOLS}
@@ -258,9 +260,13 @@ def _require_reliable_quiz(payload: dict, result: dict | None = None) -> None:
     if missing_visuals:
         details = "; ".join(f"{document.get('name', 'lecture')}: {document.get('visual_detail') or 'Visual analysis did not complete.'}"
                             for document in missing_visuals)
-        raise HTTPException(422, "Image understanding was unavailable when these image-heavy slides were read: " + details + " Check AI model settings and reattach the slides. No quiz was generated from incomplete slide evidence.")
+        from .deployment_role import is_ai
+        raise HTTPException(422, "Image understanding was unavailable when these image-heavy slides were read: " + details + (" Reattach the slides once the AI model on the project PC is ready." if is_ai() else " Check AI model settings and reattach the slides.") + " No quiz was generated from incomplete slide evidence.")
     if result is not None:
         if result.get("model_version") == "baseline-0.1.0" or result.get("degraded"):
+            from .deployment_role import is_ai
+            if is_ai():
+                raise HTTPException(503, "The AI model on the project PC is not ready yet. Wait a minute for it to finish loading, then retry.")
             raise HTTPException(503, "A reliable lecture-based quiz needs an active text model. Running Ollama does not select it for your account. Open AI model settings, choose Ollama and an installed chat model, save, then retry; or start the built-in Qwen GPU service.")
         count = len(result.get("questions") or [])
         requested = int(payload.get("question_count", 6))

@@ -14,7 +14,7 @@ router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
 @router.get("/study")
 def study_dashboard(user: CurrentUser, db: DB):
-    if user.role not in {Role.ADMIN, Role.STUDENT, Role.TEACHER}:
+    if user.role != Role.STUDENT:
         return {"recent_lectures": [], "conversations": []}
     courses = visible_course_ids(user).where(Course.is_active.is_(True))
     rows = db.execute(select(ContentDocument, StudyResourceVisit.visited_at).join(StudyResourceVisit,
