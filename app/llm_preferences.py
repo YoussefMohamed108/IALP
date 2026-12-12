@@ -11,6 +11,10 @@ def get_llm_preference(user, db) -> dict:
     owner = personal_mode() or (getattr(user, "role", None) == Role.ADMIN and can_manage_gemini(user))
     if configuration.enabled:
         return {"provider": "gemini", "model": configuration.text_model, "locked": not owner, "managed": True}
+    from ai_services.llamacpp_backend import llamacpp_enabled, llamacpp_model
+    if llamacpp_enabled():
+        # The PC runs exactly one llama.cpp model; everyone uses it.
+        return {"provider": "ollama", "model": llamacpp_model(), "locked": not owner, "engine": "llamacpp"}
     record = db.get(LLMPreference, user.id) if db is not None else None
     if owner and record:
         return {"provider": record.provider, "model": record.model, "locked": False}

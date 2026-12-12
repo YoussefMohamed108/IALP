@@ -270,7 +270,8 @@ def extract_document_with_vision(path: Path, extension: str) -> tuple[str, int, 
                  **{name: os.getenv(name, default) for name, default in (
                      ("IALP_VISION_MODEL", "qwen3-vl:4b"), ("IALP_VISION_PROVIDER", "ollama"),
                      ("IALP_VISION_MAX_IMAGES", "24"), ("IALP_OLLAMA_URL", "http://127.0.0.1:11434"),
-                     ("IALP_VISION_DOCUMENT_TIMEOUT_SECONDS", "180"))}}
+                     ("IALP_VISION_DOCUMENT_TIMEOUT_SECONDS", "180"),
+                     ("IALP_LLAMACPP_MODEL_NAME", ""))}}
     from .cloud_ai import gemini_configuration
     cloud = gemini_configuration()
     signature.update(selected_vision_provider=cloud.effective_vision_provider,

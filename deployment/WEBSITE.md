@@ -6,7 +6,7 @@
 Browser ──► Vercel (static site + "light" Python API)  ──► Supabase Postgres + Storage
    │                                                         ▲
    └──── AI requests (HTTPS, Cloudflare tunnel) ──► Your PC ─┘
-                                                    (AI backend, Ollama, model services)
+                                                    (AI backend, llama.cpp model, services)
 ```
 
 | Piece | Runs on | Handles |
@@ -75,8 +75,8 @@ The schema is already in place (migration
    py -3.13 -m venv .venv
    .\.venv\Scripts\python.exe -m pip install -r requirements.txt
    ```
-2. Install `cloudflared` (`winget install --id Cloudflare.cloudflared`). Ollama is
-   optional when the built-in Qwen engine is used (see below).
+2. Install `cloudflared` (`winget install --id Cloudflare.cloudflared`). Ollama is not
+   needed with the default llama.cpp engine (see below).
 3. Copy `deployment/pc-backend.env.example` to `deployment/private/pc-backend.env`
    (git-ignored) and fill in the same database URL and secret key, plus
    `IALP_ALLOWED_ORIGINS` = your Vercel site address(es), comma-separated.
@@ -87,17 +87,25 @@ The schema is already in place (migration
 
 `IALP_TEXT_ENGINE` in `pc-backend.env`:
 
-- `builtin` (default when `data/models/Qwen3-4B` exists): the PC loads the
-  Qwen3-4B weights itself with PyTorch/CUDA (`ai_services/phase1_server.py`,
-  port 8010). No Ollama needed for chat, quizzes, summaries, tutoring and
-  grading. Requires `requirements-ai-gpu.txt` in `.venv`. Qwen3-4B reads text
-  only, so slide-image reading is off unless you choose Gemini vision (or start
-  Ollama with a vision model) in AI model settings.
+- `llamacpp` (default when the files below exist): runs **one** GGUF model with
+  llama.cpp's own `llama-server`, the same way Aether does: Aether's Vulkan
+  `runtime/vulkan/llama-server.exe`, `Qwen3VL-8B-Instruct-Q4_K_M.gguf` and its
+  vision projector `mmproj-Qwen3VL-8B-Instruct-F16.gguf` from
+  `C:\My Projects\Aether\Source code`. Flags mirror Aether's: `--fit on` (fills
+  free VRAM, the rest goes to the CPU), `--device Vulkan0`, flash attention,
+  32k context, on `127.0.0.1:8090`. This single model answers every text tool
+  **and** reads lecture images, so neither Ollama nor PyTorch is needed. Paths,
+  device, context and port can be changed in `pc-backend.env` (see the example
+  file). Logs: `data/logs/llama-server.err.log`. The first start takes a minute
+  while the 6 GB of model files load.
+- `builtin`: the PC loads the Qwen3-4B weights itself with PyTorch/CUDA
+  (`ai_services/phase1_server.py`, port 8010). Text only. Requires
+  `requirements-ai-gpu.txt` in `.venv`.
 - `ollama`: use models installed in Ollama, including vision models.
 
 ## Every time you want AI on the website
 
-1. With `IALP_TEXT_ENGINE=ollama` (or for local slide-image reading), start Ollama.
+1. Only with `IALP_TEXT_ENGINE=ollama`: start Ollama first.
 2. Double-click **`Start-IALP-AI-PC.cmd`** in the project folder. It starts the AI
    backend on `127.0.0.1:8876` and a Cloudflare tunnel, then exits.
 3. Within about 30 seconds the site shows **AI PC online**.

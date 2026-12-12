@@ -2,7 +2,7 @@
 
 The website (Vercel) and its light API store everything in Supabase. This
 process connects to the same Supabase database and private storage, runs the
-AI routes with the local Ollama/model services, and publishes its tunnel
+AI routes with a local llama.cpp model (or Ollama / built-in Qwen), and publishes its tunnel
 address to the database so the website can find it.
 
 Configuration: deployment/private/pc-backend.env (git-ignored), see
@@ -77,14 +77,78 @@ def owner_credentials() -> dict:
     return credentials
 
 
+AETHER = Path(r"C:\My Projects\Aether\Source code")
+LLAMACPP_DEFAULTS = {
+    "IALP_LLAMA_SERVER": str(AETHER / "runtime/vulkan/llama-server.exe"),
+    "IALP_GGUF_MODEL": str(AETHER / "models/Qwen3VL-8B-Instruct-Q4_K_M.gguf"),
+    "IALP_GGUF_MMPROJ": str(AETHER / "models/mmproj-Qwen3VL-8B-Instruct-F16.gguf"),
+}
+
+
 def text_engine(environment=os.environ) -> str:
-    """builtin = load Qwen3-4B weights directly on the GPU (no Ollama needed);
-    ollama = use models installed in Ollama. Defaults to builtin when the
-    weights are present in data/models/Qwen3-4B."""
+    """llamacpp = run one GGUF (Qwen3-VL-8B with vision) through llama.cpp's
+    llama-server, like Aether; builtin = load Qwen3-4B weights on the GPU;
+    ollama = models installed in Ollama. Default: llamacpp when the GGUF and
+    llama-server exist, else builtin when the Qwen3-4B weights exist."""
     choice = environment.get("IALP_TEXT_ENGINE", "").strip().lower()
-    if choice in {"builtin", "ollama"}:
+    if choice in {"llamacpp", "builtin", "ollama"}:
         return choice
+    if all(Path(environment.get(key) or default).is_file() for key, default in LLAMACPP_DEFAULTS.items()
+           if key != "IALP_GGUF_MMPROJ"):
+        return "llamacpp"
     return "builtin" if (ROOT / "data/models/Qwen3-4B/config.json").is_file() else "ollama"
+
+
+def llamacpp_command(environment=os.environ) -> list[str]:
+    """llama-server arguments mirroring Aether's defaults (Vulkan, --fit on, flash attention)."""
+    get = lambda key, default="": (environment.get(key) or default).strip()  # noqa: E731
+    server, model = get("IALP_LLAMA_SERVER", LLAMACPP_DEFAULTS["IALP_LLAMA_SERVER"]), get("IALP_GGUF_MODEL", LLAMACPP_DEFAULTS["IALP_GGUF_MODEL"])
+    for label, path in (("llama-server", server), ("GGUF model", model)):
+        if not Path(path).is_file():
+            raise SystemExit(f"{label} not found at {path}. Set its path in deployment/private/pc-backend.env.")
+    command = [server, "-m", model, "--host", "127.0.0.1", "--port", get("IALP_LLAMACPP_PORT", "8090"),
+               "--alias", get("IALP_LLAMACPP_MODEL_NAME", "qwen3-vl-8b"), "--jinja",
+               "-c", get("IALP_LLAMACPP_CONTEXT", "32768"), "-np", get("IALP_LLAMACPP_PARALLEL", "1"),
+               "-fa", "on", "--fit", "on"]
+    device = get("IALP_LLAMACPP_DEVICE", "Vulkan0")
+    if device.lower() not in {"", "auto"}:
+        command += ["--device", device]
+    mmproj = get("IALP_GGUF_MMPROJ", LLAMACPP_DEFAULTS["IALP_GGUF_MMPROJ"])
+    if mmproj.lower() not in {"", "off", "none"}:
+        if Path(mmproj).is_file():
+            command += ["--mmproj", mmproj]
+        else:
+            print(f"WARNING: mmproj not found at {mmproj}; lecture images will not be read.", file=sys.stderr)
+    return command
+
+
+def start_llamacpp(on_spawn=None, stopped=None, timeout: float = 600):
+    """Start llama-server and wait until the model has loaded."""
+    import subprocess
+    import time
+    import httpx
+    command = llamacpp_command()
+    logs = ROOT / "data/logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    with (logs / "llama-server.out.log").open("ab") as out, (logs / "llama-server.err.log").open("ab") as err:
+        process = subprocess.Popen(command, stdout=out, stderr=err, stdin=subprocess.DEVNULL,
+                                   cwd=str(Path(command[0]).parent), creationflags=flags)
+    (PRIVATE / "llama-server.pid.json").write_text(json.dumps(process.pid), encoding="utf-8")  # For stop-ai-pc.ps1.
+    if on_spawn:
+        on_spawn(process)
+    url = os.environ["IALP_LLAMACPP_URL"]
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline and not (stopped and stopped.is_set()):
+        if process.poll() is not None:
+            raise RuntimeError("llama-server exited; see data/logs/llama-server.err.log")
+        try:
+            if httpx.get(f"{url}/health", timeout=3, trust_env=False).status_code == 200:
+                return process
+        except httpx.HTTPError:
+            pass
+        time.sleep(2)
+    raise RuntimeError("llama-server did not finish loading the model in time")
 
 
 def start_builtin_qwen(on_spawn=None):
@@ -126,7 +190,16 @@ def configure() -> None:
         "IALP_VECTOR_STORE_DIR": str(PRIVATE / "ai-vector_store"),
     })
     os.environ.pop("IALP_REDIS_URL", None)
-    if text_engine() == "builtin":
+    engine = text_engine()
+    if engine == "llamacpp":
+        # One multimodal GGUF serves every text tool and lecture-image reading.
+        port = os.getenv("IALP_LLAMACPP_PORT", "8090")
+        os.environ["IALP_LLAMACPP_URL"] = f"http://127.0.0.1:{port}"
+        os.environ.setdefault("IALP_LLAMACPP_MODEL_NAME", "qwen3-vl-8b")
+        os.environ["IALP_LOCAL_TEXT_MODEL"] = os.environ["IALP_LLAMACPP_MODEL_NAME"]
+        os.environ.setdefault("IALP_VISION_PROVIDER", "ollama")  # Routed to llama.cpp.
+        os.environ.setdefault("IALP_VISION_MODEL", os.environ["IALP_LLAMACPP_MODEL_NAME"])
+    elif engine == "builtin":
         # Qwen3-4B reads text only; lecture images need Ollama or Gemini vision.
         os.environ.setdefault("IALP_VISION_PROVIDER", "off")
 
@@ -142,6 +215,13 @@ def main():
 
     class AIServices(desktop.BackgroundServices):
         def run(self):
+            if engine == "llamacpp" and not self.stopped.is_set():
+                from app.startup import update_startup
+                update_startup(loading=True, stage="Loading Qwen3-VL-8B with llama.cpp")
+                try:
+                    start_llamacpp(on_spawn=self.track, stopped=self.stopped)
+                except Exception as error:
+                    print(f"WARNING: {error}", file=sys.stderr)
             if engine == "builtin" and not self.stopped.is_set():
                 from app.startup import update_startup
                 update_startup(loading=True, stage="Loading the built-in Qwen model on the GPU")
