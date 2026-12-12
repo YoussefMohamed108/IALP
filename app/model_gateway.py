@@ -258,9 +258,13 @@ def _require_reliable_quiz(payload: dict, result: dict | None = None) -> None:
     if missing_visuals:
         details = "; ".join(f"{document.get('name', 'lecture')}: {document.get('visual_detail') or 'Visual analysis did not complete.'}"
                             for document in missing_visuals)
-        raise HTTPException(422, "Image understanding was unavailable when these image-heavy slides were read: " + details + " Check AI model settings and reattach the slides. No quiz was generated from incomplete slide evidence.")
+        from .deployment_role import is_ai
+        raise HTTPException(422, "Image understanding was unavailable when these image-heavy slides were read: " + details + (" Reattach the slides once the AI model on the project PC is ready." if is_ai() else " Check AI model settings and reattach the slides.") + " No quiz was generated from incomplete slide evidence.")
     if result is not None:
         if result.get("model_version") == "baseline-0.1.0" or result.get("degraded"):
+            from .deployment_role import is_ai
+            if is_ai():
+                raise HTTPException(503, "The AI model on the project PC is not ready yet. Wait a minute for it to finish loading, then retry.")
             raise HTTPException(503, "A reliable lecture-based quiz needs an active text model. Running Ollama does not select it for your account. Open AI model settings, choose Ollama and an installed chat model, save, then retry; or start the built-in Qwen GPU service.")
         count = len(result.get("questions") or [])
         requested = int(payload.get("question_count", 6))

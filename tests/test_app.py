@@ -613,6 +613,14 @@ def test_remaining_modules_are_integrated_with_student_consent_and_persistence()
         assert adaptive.status_code == 200, adaptive.text
         assert adaptive.json()["result"]["next_item"] is None
         assert adaptive.json()["result"]["response_count"] == 0
+        # Answering a generated quiz question records it (interactive practice in the UI).
+        answered = client.post("/api/tools/adaptive-difficulty/run", headers=student, json={"course_id": course_id, "input": {
+            "concept": "Backpropagation", "item_id": "q1", "item_difficulty": 0.5, "answer_correct": True}})
+        assert answered.status_code == 200, answered.text
+        assert answered.json()["result"]["response_count"] == 1
+        again = client.post("/api/tools/adaptive-difficulty/run", headers=student, json={"course_id": course_id, "input": {
+            "concept": "Backpropagation", "item_id": "q2", "item_difficulty": 1.0, "answer_correct": False}})
+        assert again.json()["result"]["response_count"] == 2
         institutional = client.get("/api/analytics/institutional", headers=teacher)
         assert institutional.status_code == 200, institutional.text
         assert institutional.json()["course_count"] >= 1

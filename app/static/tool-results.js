@@ -17,9 +17,17 @@ function renderToolResult(slug, result, source) {
   if (unavailable) return `${heading}<div class="result-content">${note(result.notice || "This model is unavailable. No result was produced.")}</div>`;
   if (slug === "quiz-generator" && Array.isArray(result.questions)) {
     const notice = note(result.notice);
+    // Answering a question records it with the adaptive-difficulty model, which
+    // updates mastery for the learning path and the advising dashboard.
+    const difficulty = {remember: -1, understand: -0.5, apply: 0, analyze: 0.5, evaluate: 1, create: 1.5};
+    const concept = String(result.title || "Course foundations").slice(0, 160);
+    const isCorrect = (question, option, position) => {
+      const answer = String(question.answer || "").trim();
+      return option.trim() === answer || answer.toUpperCase() === String.fromCharCode(65 + position);
+    };
     const questions = result.questions.map((question, index) => {
       const options = Array.isArray(question.options) && question.options.length
-        ? `<ol class="result-options" type="A">${question.options.map((option) => `<li>${escapeHtml(option)}</li>`).join("")}</ol>`
+        ? `<ol class="result-options practice-options" type="A" data-practice-question="${escapeHtml(question.id || `q${index + 1}`)}" data-practice-concept="${escapeHtml(concept)}" data-practice-difficulty="${difficulty[question.bloom] ?? 0}">${question.options.map((option, position) => `<li><button type="button" class="practice-option" data-practice-correct="${isCorrect(question, String(option), position) ? "1" : "0"}">${escapeHtml(option)}</button></li>`).join("")}</ol><p class="practice-feedback result-muted" aria-live="polite">Choose an answer to check it.</p>`
         : "";
       const evidence = question.evidence_excerpt ? `<p><strong>Lecture evidence:</strong> ${escapeHtml(question.evidence_excerpt)}</p>` : "";
       const references = [...(question.source_refs || []), ...(question.source_sections || [])];

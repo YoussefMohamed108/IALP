@@ -51,3 +51,13 @@ assert.doesNotMatch(evidencedSummary, /<script>/);
 
 assert.doesNotMatch(css, /\.result-content\s*\{[^}]*max-height:\s*380px/);
 console.log('AI result UI checks passed');
+
+// Generated MCQs are interactive practice: options are buttons tagged with the
+// concept, question id and Bloom-based difficulty sent to adaptive difficulty.
+const practice = render('quiz-generator', { title: 'Image stitching', model_version: 'llamacpp:qwen3-vl-8b', grounded: true,
+  questions: [{ id: 'q7', type: 'mcq', bloom: 'apply', prompt: 'Which?', options: ['Wrong one', 'Right one'], answer: 'Right one', rationale: 'Because.', source_refs: ['L1'] }] }, 'ollama');
+assert.match(practice, /data-practice-question="q7"/);
+assert.match(practice, /data-practice-concept="Image stitching"/);
+assert.match(practice, /data-practice-difficulty="0"/);
+assert.match(practice, /data-practice-correct="0">Wrong one<\/button>/);
+assert.match(practice, /data-practice-correct="1">Right one<\/button>/);

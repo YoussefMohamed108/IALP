@@ -117,6 +117,9 @@ def create_app() -> FastAPI:
         started = time.perf_counter()
         if role == "light" and is_ai_route(request.method, request.url.path):
             return JSONResponse({"detail": "AI tools run on the project PC. It is offline or the page is out of date; refresh and try again."}, status_code=503)
+        if role == "ai" and request.url.path.startswith("/api/llm") and request.method not in {"GET", "HEAD", "OPTIONS"}:
+            # The website uses only the model running on the project PC; nobody configures AI.
+            return JSONResponse({"detail": "AI models are managed by the project PC. No configuration is needed."}, status_code=403)
         if settings.public_mode and request.url.path == "/metrics":
             return JSONResponse({"detail": "Not available on the public backend"}, status_code=404)
         if settings.public_mode and request.url.path == "/api/auth/login" and request.method == "POST":

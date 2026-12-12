@@ -564,6 +564,11 @@ th { color: var(--muted); font-size: .68rem; text-transform: uppercase; letter-s
 .result-labels { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--teal); font-size: .72rem; font-weight: 800; text-transform: uppercase; }
 .result-labels small { color: var(--muted); font-weight: 700; }
 .result-options { margin: 8px 0; padding-left: 28px; }
+.practice-option { width: 100%; text-align: left; margin: 3px 0; padding: 6px 10px; border: 1px solid var(--line, #d0d5dd); border-radius: 8px; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.practice-option:hover:not(:disabled) { border-color: var(--accent, #2563eb); }
+.practice-option:disabled { cursor: default; }
+.practice-option.practice-correct { border-color: #16a34a; background: rgba(22, 163, 74, .12); }
+.practice-option.practice-wrong { border-color: #dc2626; background: rgba(220, 38, 38, .12); }
 .result-item details { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 9px; }
 .result-item summary { cursor: pointer; color: var(--teal); font-size: .78rem; font-weight: 800; }
 .result-section-title { margin: 15px 2px 9px; }
