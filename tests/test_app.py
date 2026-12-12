@@ -381,13 +381,16 @@ def test_ai_tool_rejects_an_attachment_with_a_disguised_file_type():
         assert "could not be read" in response.json()["detail"].lower()
 
 
-def test_ai_tool_dialog_exposes_document_attachments():
+def test_ai_tool_tabs_expose_document_attachments():
     with TestClient(app) as client:
         page = client.get("/").text
-        script = client.get("/static/app.js").text
+        script = client.get("/static/tool-actions.js").text
 
-        assert 'id="toolFiles" type="file" multiple accept=".pdf,.pptx,.docx"' in page
-        assert 'id="toolCourse"' in page
+        assert 'id="assistantTabs"' in page
+        assert 'id="toolPanels"' in page
+        assert 'id="assistantCourse"' in page
+        assert '/static/tool-actions.js' in page
+        assert 'type="file" multiple accept=' in script
         assert 'new FormData()' in script
         assert '/run-with-attachments' in script
 

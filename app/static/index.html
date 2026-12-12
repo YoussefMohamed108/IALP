@@ -16,6 +16,7 @@
   <script src="/static/tool-results.js" defer></script>
   <script src="/static/roles.js" defer></script>
   <script src="/static/app.js" defer></script>
+  <script src="/static/tool-actions.js" defer></script>
   <script src="/static/llm-settings.js" defer></script>
   <script src="/static/campus.js" defer></script>
 </head>
@@ -134,6 +135,7 @@
           <div class="dashboard-grid">
             <section class="panel" data-roles="student"><div class="panel-head"><h2>Due this week</h2><button class="text-button" data-go="coursework">All deadlines</button></div><div id="studyToday" class="list"><p class="empty-state">Loading your deadlines…</p></div></section>
             <section class="panel" data-roles="student"><div class="panel-head"><h2>Continue studying</h2><button class="text-button" data-go="tools">Open assistant</button></div><div id="continueStudying" class="list"></div></section>
+            <section class="panel" data-roles="student"><div class="panel-head"><h2>Your progress</h2><button class="text-button" data-open-tool="adaptive-difficulty">See all topics</button></div><div id="dashboardProgress" class="list"></div></section>
             <section class="panel" data-roles="advise"><div class="panel-head"><h2>Advisees needing attention</h2><button class="text-button" data-go="advisees">All advisees</button></div><div id="adviseePreview" class="list"></div></section>
             <section class="panel" data-roles="student teacher admin"><div class="panel-head"><h2 data-page-label="courses">My courses</h2><button class="text-button" data-go="courses">View all</button></div><div id="recentCourseList" class="recent-course-grid"></div></section>
             <section class="panel" data-roles="student teacher"><div class="panel-head"><h2>Upcoming</h2><div class="timeline-controls"><select id="timelineRange" aria-label="Timeline range"><option value="7">Next 7 days</option><option value="30">Next 30 days</option><option value="all">All upcoming</option></select><input id="timelineSearch" type="search" placeholder="Search" aria-label="Search upcoming activities"></div></div><div id="upcomingActivities" class="list"></div></section>
@@ -148,12 +150,12 @@
 
         <!-- Study / teaching assistant: students and lecturers only. -->
         <section id="toolsPage" class="page" data-roles="student teacher">
-          <header class="page-header"><div><h1 data-page-label="tools">Study assistant</h1><p class="page-subtitle" data-page-subtitle="tools"></p></div></header>
-          <div class="assistant-studio">
+          <header class="page-header"><div><h1 data-page-label="tools">Study assistant</h1><p class="page-subtitle" data-page-subtitle="tools"></p></div><label class="inline-label course-picker">Course<select id="assistantCourse" aria-label="Course"></select></label></header>
+          <div id="assistantTabs" class="tabs" role="tablist" aria-label="Assistant tools"></div>
+          <div id="assistantChatPanel" class="assistant-studio" role="tabpanel">
             <div class="assistant-layout chat-workspace">
               <aside class="chat-sidebar" aria-label="Chat history">
                 <button id="assistantNewChat" class="primary wide" type="button"><svg class="icon"><use href="#i-plus"/></svg>New chat</button>
-                <label class="chat-course-label">Course<select id="assistantCourse" aria-label="Chat course"></select></label>
                 <label class="sr-only" for="assistantHistorySearch">Search chat history</label><input id="assistantHistorySearch" type="search" placeholder="Search chats">
                 <h3>Conversations</h3><nav id="assistantHistory" aria-label="Saved conversations"></nav>
                 <p class="chat-history-note" id="chatHistoryNote">Replies and preferences stay on this PC. AI uploads are deleted after processing; reattach them for a new lecture-based request.</p>
@@ -171,11 +173,8 @@
                 <form id="assistantForm" class="assistant-composer"><label for="assistantPrompt" class="sr-only">Your message</label><textarea id="assistantPrompt" rows="3" minlength="2" maxlength="4000" placeholder="Ask about your course, or type / to choose a tool…" aria-controls="assistantCommandMenu" aria-expanded="false" required></textarea><div id="assistantCommandMenu" class="assistant-command-menu hidden" role="listbox" aria-label="Choose a chat tool"></div><div class="assistant-composer-actions"><label class="assistant-file-label secondary">Attach files<input id="assistantFiles" type="file" multiple accept=".pdf,.pptx,.docx,.txt"></label><span id="assistantAttachmentList" class="assistant-attachment-list" aria-live="polite"></span><button id="assistantCancel" class="secondary hidden" type="button">Cancel</button><button id="assistantSend" class="primary" type="submit">Send <span>→</span></button></div><small class="muted composer-hint">Type / for tools. You can keep browsing while a request runs. <button type="button" class="text-button compact" data-go="privacy">Who can see my data?</button></small></form>
               </section>
             </div>
-            <aside class="assistant-tool-rail" aria-label="More tools">
-              <div class="specialized-tools-heading"><h3>More tools</h3><button id="specializedToolsToggle" type="button" class="text-button" aria-expanded="true" aria-controls="specializedToolsBody">Hide</button></div>
-              <div id="specializedToolsBody"><div id="toolGrid" class="tool-grid"></div></div>
-            </aside>
           </div>
+          <div id="toolPanels"></div>
         </section>
 
         <section id="coursesPage" class="page" data-roles="student teacher admin">
@@ -255,30 +254,6 @@
       </main>
     </div>
   </div>
-
-  <dialog id="toolDialog" class="modal">
-    <form method="dialog" class="modal-card" id="toolForm">
-      <button class="modal-close" type="button" data-close-dialog aria-label="Close">×</button>
-      <span id="toolDialogIcon" class="tool-icon"></span>
-      <p class="eyebrow accent">AI MODULE</p><h3 id="toolDialogTitle"></h3><p id="toolDialogDescription" class="muted"></p>
-      <label>Course context<select id="toolCourse" required></select></label>
-      <label><span id="toolInputLabel">Topic, question, or text</span><textarea id="toolInput" rows="5" placeholder="Enter the course context for this tool..."></textarea><small id="toolInputHint" class="muted"></small></label>
-      <label class="attachment-picker">Supporting documents
-        <input id="toolFiles" type="file" multiple accept=".pdf,.pptx,.docx">
-        <span id="toolAttachmentHint">Attach up to 5 PDF, PPTX, or DOCX files. Text is extracted securely and sent with your request.</span>
-      </label>
-      <div id="toolAttachmentList" class="attachment-list" aria-live="polite"></div>
-      <section id="engagementCapture" class="engagement-capture hidden">
-        <p class="review-notice">Optional camera analysis samples 8 images over about 9 seconds after consent. Images are used for this request only, not retained. Keep this window visible. This experimental signal is not a measure of understanding or a basis for grading.</p>
-        <label class="check-row"><input id="includeSnapshot" type="checkbox"><span>Include a 9-second camera sample</span></label>
-        <p id="engagementCaptureStatus" class="form-hint" role="status" aria-live="polite"></p>
-        <video id="engagementVideo" class="hidden" autoplay muted playsinline></video>
-        <canvas id="engagementCanvas" class="hidden" width="320" height="240"></canvas>
-      </section>
-      <button id="runToolBtn" class="primary wide" type="submit">Run module <span>✦</span></button>
-      <section id="toolResult" class="result-box hidden" aria-live="polite"></section>
-    </form>
-  </dialog>
 
   <dialog id="userDialog" class="modal">
     <form method="dialog" class="modal-card" id="userForm">
