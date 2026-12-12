@@ -72,6 +72,21 @@ class CloudAISettings(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
+class AIBackendStatus(Base):
+    """Where the website can currently reach the owner's PC AI backend.
+
+    Written only by the PC (``IALP_DEPLOYMENT_ROLE=ai``) as a heartbeat; read
+    by the Vercel light API so the tunnel address can change without redeploying.
+    """
+    __tablename__ = "ai_backend_status"
+
+    id: Mapped[int] = mapped_column(primary_key=True, default=1)
+    public_url: Mapped[str] = mapped_column(String(255), default="")
+    ready: Mapped[bool] = mapped_column(Boolean, default=False)
+    stage: Mapped[str] = mapped_column(String(160), default="", server_default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class PersonalAISettings(Base):
     """Per-account settings on a personal PC; never synchronized to Supabase."""
     __tablename__ = "personal_ai_settings"

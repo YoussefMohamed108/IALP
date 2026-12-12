@@ -101,3 +101,25 @@ test('queued chat polling retains progress callbacks and returns the completed r
   assert.deepEqual(taskIds, ['fixture-job']);
   assert.equal(progress.length, 2);
 });
+
+test('hosted website sends AI requests to the PC origin and keeps the rest on the website', async () => {
+  const requests = [];
+  let pc = {online: true, url: 'https://quiet-river.trycloudflare.com', ready: true};
+  const context = vm.createContext({
+    window: {IALP_SPLIT: true}, state: {token: 'fixture-token'}, Response, Date,
+    document: {dispatchEvent: () => {}}, CustomEvent: class { constructor(type, init) { this.detail = init.detail; } },
+    fetch: async (url, options) => {
+      requests.push(url);
+      if (url === '/api/ai-backend') return Response.json(pc);
+      return Response.json({ok: true});
+    },
+  });
+  vm.runInContext(read('backend-routing.js') + '\n' + read('api-client.js'), context);
+  await context.api('/api/courses');
+  await context.api('/api/llm/settings');
+  assert.deepEqual(requests, ['/api/courses', '/api/ai-backend', 'https://quiet-river.trycloudflare.com/api/llm/settings']);
+  pc = {online: false, url: '', stage: 'The AI PC is offline.'};
+  await context.refreshAiBackend(true);
+  await assert.rejects(context.api('/api/llm/settings'), /AI PC is offline/);
+  assert.equal((await context.api('/api/courses')).ok, true);
+});

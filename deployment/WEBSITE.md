@@ -1,4 +1,129 @@
-# IALP website — PC-hosted backend
+# IALP website: Vercel + Supabase + AI on your PC
+
+## What runs where
+
+```text
+Browser ──► Vercel (static site + "light" Python API)  ──► Supabase Postgres + Storage
+   │                                                         ▲
+   └──── AI requests (HTTPS, Cloudflare tunnel) ──► Your PC ─┘
+                                                    (AI backend, Ollama, model services)
+```
+
+| Piece | Runs on | Handles |
+| --- | --- | --- |
+| Website UI | Vercel CDN (`public/`, built by `scripts/build_web_frontend.py --split`) | All pages |
+| Light API | Vercel Function (`api/index.py`, `IALP_DEPLOYMENT_ROLE=light`) | Login, people, courses, enrolments, deadlines, dashboards, analytics, audit log, chat history, material lists and downloads |
+| Data | Supabase project `IALP` (`ixkrbocebdkdnbijjaxf`) | Private `ialp` schema (accounts, sessions, courses, chats, settings) and private `ialp-files` bucket (lecture files) |
+| AI backend | Your PC (`scripts/pc_ai_backend.py`, `IALP_DEPLOYMENT_ROLE=ai`) | Chat/tools (quiz, summary, tutor, grading), model settings, material upload + slide reading, course search, dropout risk |
+
+The website keeps working when your PC is off: people can sign in, see courses,
+deadlines, chat history and download materials. AI tools and material uploads
+show "AI PC offline" until you start the PC backend.
+
+How the site finds your PC: while running, the PC writes its tunnel address to
+the `ai_backend_status` table every 20 seconds. The site reads it through
+`/api/ai-backend`. A free Cloudflare Quick Tunnel can therefore change its
+address on every restart with no Vercel redeploy and no domain purchase.
+Both halves use the same login session (stored in Supabase), and the PC only
+accepts browser requests from the website origins you list (CORS).
+
+The AI path list lives in `app/deployment_role.py` and
+`app/static/backend-routing.js` (a test checks they match).
+
+## One-time setup
+
+### 1. Supabase (project IALP)
+
+The free project pauses after about a week without use. If it shows "Paused",
+press **Restore** in the dashboard before a demo.
+
+1. **Database connection string:** Dashboard → **Connect** → **Transaction pooler**
+   (port 6543). Copy the URI, change `postgresql://` to `postgresql+psycopg://`,
+   put in the database password (URL-encode special characters; reset it under
+   Project Settings → Database if you do not know it) and add `?sslmode=require`.
+2. **Secret key:** Project Settings → **API Keys** → **Secret keys** → create one
+   (`sb_secret_...`). It is server-only: never put it in browser code or a public file.
+
+The schema is already in place (migration
+`deployment/cloud/migrations/20261212_split_website.sql`).
+
+### 2. Vercel (project `ialp`)
+
+1. Project → Settings → **Git**: connect `YoussefMohamed108/IALP`, production
+   branch `main`, Root Directory empty (the repository root). `vercel.json` sets
+   the build command and output directory. (Alternatively deploy from the repo
+   root with `vercel deploy --prod`.)
+2. Settings → **Environment Variables** (Production, and Preview if you use previews):
+   - `IALP_DATABASE_URL`: the pooler string from step 1.1
+   - `SUPABASE_URL`: `https://ixkrbocebdkdnbijjaxf.supabase.co`
+   - `SUPABASE_SECRET_KEY`: the `sb_secret_...` key from step 1.2
+   - optional `IALP_DEMO_ACCESS=1` to show the four demo-login buttons (testing only)
+3. Settings → **Deployment Protection**: if visitors are asked to log in to
+   Vercel, turn Vercel Authentication off for production.
+4. Redeploy. Note the site address (for example
+   `https://ialp-youssefmohamed108s-projects.vercel.app`) for the PC step.
+
+### 3. Your PC
+
+1. `git pull`, then install dependencies once:
+   ```powershell
+   py -3.13 -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+   ```
+2. Install `cloudflared` (`winget install --id Cloudflare.cloudflared`) and Ollama,
+   and pull your models (see README).
+3. Copy `deployment/pc-backend.env.example` to `deployment/private/pc-backend.env`
+   (git-ignored) and fill in the same database URL and secret key, plus
+   `IALP_ALLOWED_ORIGINS` = your Vercel site address(es), comma-separated.
+4. Optional: `deployment/private/web-settings.json` with `{"demo_access": true}`
+   to create the four demo accounts (testing data only).
+
+## Every time you want AI on the website
+
+1. Start Ollama.
+2. Double-click **`Start-IALP-AI-PC.cmd`** in the project folder. It starts the AI
+   backend on `127.0.0.1:8876` and a Cloudflare tunnel, then exits.
+3. Within about 30 seconds the site shows **AI PC online**.
+
+Stop with `deployment/stop-ai-pc.ps1` (it only stops the processes it started).
+Logs: `deployment/private/ai-backend.err.log` and `tunnel.err.log`.
+
+**First run:** on an empty Supabase database the PC creates the administrator
+account and saves its credentials to `deployment/private/owner-login.json`.
+Sign in to the website with it, then create lecturers, students and courses
+under People.
+
+### Fixed tunnel address (optional)
+
+A named Cloudflare Tunnel on a domain you own, or an ngrok static domain, gives
+a stable address. Put it in `IALP_AI_PUBLIC_URL` in `pc-backend.env` (for
+Cloudflare, also set `IALP_CLOUDFLARE_TUNNEL_TOKEN`; `start-https-tunnel.ps1`
+passes it via the environment). If the hostname is not under
+`*.trycloudflare.com`, `*.ngrok-free.app` or `*.ngrok.app`, add it to
+`connect-src` in the root `vercel.json` Content-Security-Policy.
+
+## Limits
+
+- Vercel Functions accept request bodies up to 4.5 MB, so uploads go straight
+  to the PC, and downloads use a 2-minute signed Supabase link issued after
+  the course-access check.
+- One AI request runs at a time on the PC (process-local queue, as before).
+  Interrupted requests are marked failed after a restart; finished chats are kept.
+- The PC's GPU/RAM and upload bandwidth limit capacity. A sleeping PC means no AI.
+- Free Supabase/Vercel/Cloudflare quotas apply. This is a graduation-project
+  demonstration, not an institutional production service.
+- Data from the older PC-only `website.db` is not copied automatically.
+
+## Local desktop app
+
+Unchanged: `desktop.py` / `IALP.exe` still runs everything on one origin
+(`IALP_DEPLOYMENT_ROLE` defaults to `full`).
+
+---
+
+## Legacy: PC-hosted backend with Vercel rewrite (before December 2026)
+
+Kept for reference. Do not run both setups on port 8876 at once.
 
 Website: https://ialp-seven.vercel.app
 

@@ -23,7 +23,12 @@ def connection_options(url):
 
 
 connect_args = connection_options(settings.database_url)
-engine = create_engine(settings.database_url, connect_args=connect_args, pool_pre_ping=True)
+if os.getenv("IALP_DEPLOYMENT_ROLE", "").lower() == "light" and not settings.database_url.startswith("sqlite"):
+    # Serverless instances come and go: let Supabase's transaction pooler pool.
+    from sqlalchemy.pool import NullPool
+    engine = create_engine(settings.database_url, connect_args=connect_args, poolclass=NullPool)
+else:
+    engine = create_engine(settings.database_url, connect_args=connect_args, pool_pre_ping=True)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 

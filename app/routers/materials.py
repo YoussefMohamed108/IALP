@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import select
 from starlette.concurrency import run_in_threadpool
 
@@ -91,6 +91,12 @@ def download_material(course_id: int, document_id: int, user: CurrentUser, db: D
     document = db.scalar(select(ContentDocument).where(ContentDocument.id == document_id, ContentDocument.course_id == course_id, ContentDocument.is_visible.is_(True)))
     if not document or not document.storage_key:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Material not found")
+    from ..deployment_role import is_light
+    from ..cloud_storage import cloud_storage_enabled, signed_download_url
+    if is_light() and cloud_storage_enabled():
+        url = signed_download_url(document.storage_key, document.original_name)
+        _visit(document_id, user, db)
+        return JSONResponse({"url": url, "filename": document.original_name})
     target = restore_upload(document.storage_key, document.checksum_sha256)
     _visit(document_id, user, db)
     return FileResponse(target, media_type=document.mime_type or "application/octet-stream", filename=document.original_name)

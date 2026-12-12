@@ -1,0 +1,14 @@
+# Keep private/local artifacts out of Vercel uploads (CLI deploys).
+.venv/
+data/
+output/
+dist*/
+build/
+deployment/private/
+deployment/web-site/
+deployment/project-guide/
+*.db
+*.key
+*.log
+.env
+.env.*
