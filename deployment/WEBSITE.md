@@ -12,7 +12,7 @@ Browser ──► Vercel (static site + "light" Python API)  ──► Supabase 
 | Piece | Runs on | Handles |
 | --- | --- | --- |
 | Website UI | Vercel CDN (`public/`, built by `scripts/build_web_frontend.py --split`) | All pages |
-| Light API | Vercel Function (`api/index.py`, `IALP_DEPLOYMENT_ROLE=light`) | Login, people, courses, enrolments, deadlines, dashboards, analytics, audit log, chat history, material lists and downloads |
+| Light API | Vercel Function in Stockholm `arn1`, next to the database (`api/index.py`, `IALP_DEPLOYMENT_ROLE=light`) | Login, people, courses, enrolments, deadlines, dashboards, analytics, audit log, chat history, material lists and downloads |
 | Data | Supabase project `IALP` (`ixkrbocebdkdnbijjaxf`) | Private `ialp` schema (accounts, sessions, courses, chats, settings) and private `ialp-files` bucket (lecture files) |
 | AI backend | Your PC (`scripts/pc_ai_backend.py`, `IALP_DEPLOYMENT_ROLE=ai`) | Chat/tools (quiz, summary, tutor, grading), model settings, material upload + slide reading, course search, dropout risk |
 
@@ -37,10 +37,15 @@ The AI path list lives in `app/deployment_role.py` and
 The free project pauses after about a week without use. If it shows "Paused",
 press **Restore** in the dashboard before a demo.
 
-1. **Database connection string:** Dashboard → **Connect** → **Transaction pooler**
+1. **Database connection string:** already configured: the website uses a dedicated
+   `ialp_app` database login (owner of the `ialp` schema) through the transaction
+   pooler `aws-0-eu-north-1.pooler.supabase.com:6543`, set as `IALP_DATABASE_URL`
+   in Vercel and in `deployment/private/pc-backend.env`. To rotate it, run
+   `ALTER ROLE ialp_app PASSWORD '...'` in the SQL editor and update both places.
+   (Using the main `postgres` login instead: Dashboard → **Connect** → **Transaction pooler**
    (port 6543). Copy the URI, change `postgresql://` to `postgresql+psycopg://`,
    put in the database password (URL-encode special characters; reset it under
-   Project Settings → Database if you do not know it) and add `?sslmode=require`.
+   Project Settings → Database if you do not know it) and add `?sslmode=require`.)
 2. **Secret key:** Project Settings → **API Keys** → **Secret keys** → create one
    (`sb_secret_...`). It is server-only: never put it in browser code or a public file.
 
