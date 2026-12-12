@@ -3,178 +3,237 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0b2a4a">
-  <meta name="description" content="IALP university academic portal for courses, learning materials, coursework, student support, and AI service integration.">
+  <meta name="theme-color" content="#1d3557">
+  <meta name="description" content="IALP university academic portal for courses, learning materials, coursework, student support, and AI study tools.">
   <title>IALP Academic Portal</title>
+  <link rel="icon" href="/static/ialp-icon.png">
   <link rel="stylesheet" href="/static/app.css">
-  <link rel="stylesheet" href="/static/platform.css">
-  <link rel="stylesheet" href="/static/chat.css">
-  <link rel="stylesheet" href="/static/study-experience.css">
-  <link rel="stylesheet" href="/static/calm-workspace.css">
   <script src="/static/chat-output.js" defer></script>
   <script src="/static/engagement-capture.js" defer></script>
-<script src="/static/ui-utils.js" defer></script>
+  <script src="/static/ui-utils.js" defer></script>
   <script src="/static/backend-routing.js" defer></script>
   <script src="/static/api-client.js" defer></script>
   <script src="/static/tool-results.js" defer></script>
+  <script src="/static/roles.js" defer></script>
   <script src="/static/app.js" defer></script>
   <script src="/static/llm-settings.js" defer></script>
   <script src="/static/campus.js" defer></script>
 </head>
 <body>
+  <svg width="0" height="0" class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5zM4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.5-4.6-9.2-9.4C1.6 7.3 3.8 4 7.2 4c2 0 3.6 1.1 4.8 2.8C13.2 5.1 14.8 4 16.8 4c3.4 0 5.6 3.3 4.4 6.6C19.5 15.4 12 20 12 20z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-9A6 6 0 0 1 18 9.5a4.3 4.3 0 0 1-.5 8.5z"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  </svg>
+
   <div id="startupBanner" class="startup-banner hidden" role="status" aria-live="polite"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <div id="backendAvailability" class="backend-availability" role="status" aria-live="polite">Checking connection to the PC backend…</div>
+  <div id="backendAvailability" class="backend-availability" role="status" aria-live="polite">Checking connection…</div>
 
   <main id="loginView" class="login-shell">
     <section class="login-story">
       <div class="brand brand-light"><span class="brand-mark">IA</span><span class="brand-copy">IALP<small>Academic Portal</small></span></div>
       <div class="story-copy">
-        <p class="eyebrow">INTELLIGENT ADAPTIVE LEARNING</p>
-        <h1>One place for your courses and learning.</h1>
-        <p>Open your units, find lecture resources and deadlines, and use AI study support in the same academic workspace.</p>
+        <p class="eyebrow">Intelligent adaptive learning</p>
+        <h1>Your courses, coursework and study support in one place.</h1>
+        <p>Students study with course-aware AI, lecturers manage their units, advisors support their advisees, and administrators run the site. Everyone sees only what their role needs.</p>
       </div>
-      <div class="signal-card">
-        <span class="pulse"></span>
-        <div><strong>Course-centred learning</strong><small>Resources, activities, participants and study support</small></div>
-      </div>
+      <ul class="story-roles" aria-label="Who uses IALP">
+        <li><strong>Students</strong><span>Courses, deadlines and a study assistant</span></li>
+        <li><strong>Lecturers</strong><span>Units, materials, coursework and class insights</span></li>
+        <li><strong>Advisors</strong><span>Early-warning support for assigned students</span></li>
+      </ul>
     </section>
     <section class="login-panel">
       <form id="loginForm" class="login-form">
-        <div class="mobile-brand brand"><span class="brand-mark">IA</span><span>IALP</span></div>
-        <p class="eyebrow accent">UNIVERSITY ACADEMIC PORTAL</p>
-        <h2>Welcome back</h2>
-        <p class="muted">Sign in to view your courses and activities.</p>
-        <label>Local username or email<input id="email" type="text" autocomplete="username" required></label>
+        <div class="mobile-brand brand"><span class="brand-mark">IA</span><span class="brand-copy">IALP<small>Academic Portal</small></span></div>
+        <h2>Sign in</h2>
+        <p class="muted">Use your IALP project account.</p>
+        <label>Username or email<input id="email" type="text" autocomplete="username" required></label>
         <label>Password<input id="password" type="password" autocomplete="current-password" minlength="8" required></label>
-        <p class="form-hint">IALP uses local project accounts. MSA university sign-in is not connected.</p>
-        <button class="primary wide" type="submit">Enter workspace <span aria-hidden="true">→</span></button>
+        <button class="primary wide" type="submit">Sign in</button>
         <div class="demo-logins">
-          <span>Demo access</span>
-          <button type="button" data-demo="admin">Admin</button>
-          <button type="button" data-demo="teacher">Lecturer</button>
+          <span>Try a demo account</span>
           <button type="button" data-demo="student">Student</button>
-          <button type="button" data-demo="advisor">Advising lecturer</button>
+          <button type="button" data-demo="teacher">Lecturer</button>
+          <button type="button" data-demo="advisor">Advisor</button>
+          <button type="button" data-demo="admin">Admin</button>
         </div>
         <p id="loginError" class="form-error" aria-live="assertive"></p>
+        <p class="form-hint">IALP uses its own project accounts. University single sign-on is not connected.</p>
       </form>
     </section>
   </main>
 
   <div id="appView" class="app-shell hidden">
-    <header class="sidebar">
+    <header class="mobile-bar">
+      <button id="menuBtn" class="icon-button menu-button" aria-label="Open menu" aria-expanded="false" aria-controls="sidebar"><svg class="icon"><use href="#i-menu"/></svg></button>
+      <div class="brand"><span class="brand-mark">IA</span><span class="brand-copy">IALP</span></div>
+    </header>
+    <div class="sidebar-scrim" data-close-menu></div>
+    <aside id="sidebar" class="sidebar">
       <div class="brand"><span class="brand-mark">IA</span><span class="brand-copy">IALP<small>Academic Portal</small></span></div>
-      <button id="menuBtn" class="icon-button menu-button" aria-label="Open menu" aria-expanded="false" aria-controls="mainNav">☰</button>
       <nav id="mainNav" aria-label="Main navigation">
-        <button class="nav-item active" data-page="overview"><span>◫</span>Dashboard</button>
-        <button class="nav-item" data-page="courses"><span>□</span>My courses</button>
-        <button class="nav-item" data-page="coursework"><span>✓</span>Timeline</button>
-        <button class="nav-item" data-page="materials"><span>▤</span>Course resources</button>
-        <button class="nav-item" data-page="tools"><span>✦</span>AI study support</button>
-        <button class="nav-item" data-page="campus"><span>□</span>Shared campus</button>
-        <button class="nav-item manager-only" data-page="people"><span>◎</span><span id="peopleNavLabel">Participants</span></button>
-        <button class="nav-item analytics-only" data-page="analytics"><span>◒</span>Analytics</button>
-        <button class="nav-item admin-only" data-page="audit"><span>≡</span>Site administration</button>
-        <button class="nav-item" data-page="privacy"><span>◇</span>Privacy</button>
+        <button class="nav-item active" data-page="overview"><svg class="icon"><use href="#i-home"/></svg><span data-page-label="overview">Dashboard</span></button>
+        <p class="nav-group" data-roles="student teacher admin">Learning</p>
+        <button class="nav-item" data-page="courses" data-roles="student teacher admin"><svg class="icon"><use href="#i-book"/></svg><span data-page-label="courses">My courses</span></button>
+        <button class="nav-item" data-page="coursework" data-roles="student teacher"><svg class="icon"><use href="#i-calendar"/></svg><span data-page-label="coursework">Deadlines</span></button>
+        <button class="nav-item" data-page="materials" data-roles="student teacher"><svg class="icon"><use href="#i-file"/></svg><span data-page-label="materials">Resources</span></button>
+        <button class="nav-item" data-page="tools" data-roles="student teacher"><svg class="icon"><use href="#i-spark"/></svg><span data-page-label="tools">Study assistant</span></button>
+        <p class="nav-group" data-roles="teacher admin advise">People</p>
+        <button class="nav-item" data-page="people" data-roles="teacher admin"><svg class="icon"><use href="#i-users"/></svg><span id="peopleNavLabel" data-page-label="people">Students</span></button>
+        <button class="nav-item" data-page="analytics" data-roles="teacher admin"><svg class="icon"><use href="#i-chart"/></svg><span data-page-label="analytics">Class insights</span></button>
+        <button class="nav-item" data-page="advisees" data-roles="advise"><svg class="icon"><use href="#i-heart"/></svg><span data-page-label="advisees">Advisees</span></button>
+        <p class="nav-group" data-roles="admin desktop">Site</p>
+        <button class="nav-item" data-page="audit" data-roles="admin"><svg class="icon"><use href="#i-shield"/></svg><span data-page-label="audit">Audit log</span></button>
+        <button class="nav-item" data-page="campus" data-roles="desktop"><svg class="icon"><use href="#i-cloud"/></svg><span>Shared campus</span></button>
       </nav>
       <div class="sidebar-foot">
-        <button id="llmSettingsBtn" class="icon-button llm-settings-button" aria-label="AI model settings" title="Choose the model for all LLM tools">&#9881;</button>
         <div class="user-chip"><span id="userInitials" class="avatar"></span><div><strong id="userName"></strong><small id="userRole"></small></div></div>
-        <button id="logoutBtn" class="nav-item"><span>↪</span>Sign out</button>
+        <div class="sidebar-actions">
+          <button class="nav-item compact-nav" data-page="privacy"><svg class="icon"><use href="#i-lock"/></svg><span>Privacy</span></button>
+          <button id="llmSettingsBtn" class="nav-item compact-nav llm-settings-button" data-roles="desktop" aria-label="AI model settings" title="Choose the model for all AI tools"><svg class="icon"><use href="#i-gear"/></svg><span>AI settings</span></button>
+          <button id="logoutBtn" class="nav-item compact-nav"><svg class="icon"><use href="#i-logout"/></svg><span>Sign out</span></button>
+        </div>
       </div>
-    </header>
+    </aside>
 
     <div class="workspace">
       <div class="sr-only" aria-live="polite"><span id="pageKicker">DASHBOARD</span><span id="pageTitle">Dashboard</span></div>
 
       <main class="content">
+        <!-- Dashboard: each role sees its own blocks. -->
         <section id="overviewPage" class="page active">
-          <h2 class="portal-page-title">Dashboard</h2>
-          <p id="welcomeHeading" class="sr-only">Welcome to your dashboard.</p><p id="welcomeCopy" class="sr-only">Your units and upcoming activities are below.</p>
-          <section class="panel dashboard-block"><div class="panel-head"><h3>Due soon &amp; overdue</h3><button class="text-button" data-go="coursework">All deadlines →</button></div><div id="studyToday" class="study-today"><p class="muted">Loading your scheduled deadlines…</p></div><small class="muted">Scheduled dates only; this is not a record of assignment submissions.</small></section>
-          <section class="panel dashboard-block"><div class="panel-head"><h3>Continue studying</h3><button class="text-button" data-go="tools">AI study support →</button></div><div id="continueStudying" class="study-shortcuts"></div></section>
-          <section class="panel dashboard-block"><div class="panel-head"><h3>Recently opened lectures</h3><button class="text-button" data-go="materials">All resources →</button></div><div id="recentLectureList" class="study-shortcuts"></div></section>
-          <details class="dashboard-calendar"><summary>Show monthly calendar</summary><section class="panel calendar-panel" aria-label="Calendar"><div class="panel-head"><h3>Calendar</h3><select id="calendarCourse" aria-label="Filter calendar by course"><option value="">All courses</option></select></div><div class="calendar-navigation"><button id="calendarPrevious" type="button" aria-label="Previous month">← Previous</button><strong id="calendarMonthLabel"></strong><button id="calendarNext" type="button" aria-label="Next month">Next →</button></div><div id="calendarGrid" class="calendar-grid" role="grid" aria-label="Course deadlines calendar"></div></section></details>
-          <section class="panel dashboard-block"><div class="panel-head"><h3>Recently accessed courses</h3><button class="text-button" data-go="courses">View all →</button></div><div id="recentCourseList" class="recent-course-grid"></div></section>
-          <section class="panel dashboard-block"><div class="panel-head"><h3>Timeline</h3><button class="text-button" data-go="coursework">View all →</button></div><div class="timeline-controls"><select id="timelineRange" aria-label="Timeline range"><option value="7">Next 7 days</option><option value="30">Next 30 days</option><option value="all">All upcoming</option></select><input id="timelineSearch" type="search" placeholder="Search by activity or course" aria-label="Search timeline"></div><div id="upcomingActivities" class="deadline-list"></div></section>
-          <details class="dashboard-extras"><summary>Academic summary and AI activity</summary><div id="metricGrid" class="metric-grid" aria-label="Academic summary"></div><article class="panel"><div class="panel-head"><h3>Recent tool runs</h3></div><div id="recentJobs" class="activity-list"></div></article><article class="panel admin-only"><div class="panel-head"><h3>Service health</h3></div><div class="health-list"><div><span>API gateway</span><strong><i></i>Healthy</strong></div><div><span>Database</span><strong><i></i>Connected</strong></div><div><span>AI gateway</span><strong><i></i>Ready</strong></div></div></article></details>
+          <header class="page-header">
+            <div><p class="eyebrow" id="overviewRoleLabel"></p><h1 id="welcomeHeading">Dashboard</h1><p id="welcomeCopy" class="page-subtitle"></p></div>
+            <div class="button-row">
+              <button class="secondary" data-go="tools" data-roles="student"><svg class="icon"><use href="#i-spark"/></svg>Study assistant</button>
+              <button class="secondary" data-go="materials" data-roles="teacher"><svg class="icon"><use href="#i-upload"/></svg>Upload a resource</button>
+              <button class="primary" id="overviewAddActivityBtn" data-roles="teacher"><svg class="icon"><use href="#i-plus"/></svg>Add coursework</button>
+              <button class="secondary" id="overviewAddCourseBtn" data-roles="admin"><svg class="icon"><use href="#i-plus"/></svg>Create unit</button>
+              <button class="primary" id="overviewAddUserBtn" data-roles="admin"><svg class="icon"><use href="#i-plus"/></svg>Add account</button>
+              <button class="primary" data-go="advisees" data-roles="advisor">Review advisees<svg class="icon"><use href="#i-arrow"/></svg></button>
+            </div>
+          </header>
+          <div id="metricGrid" class="metric-grid" aria-label="Summary"></div>
+
+          <div class="dashboard-grid">
+            <section class="panel" data-roles="student"><div class="panel-head"><h2>Due this week</h2><button class="text-button" data-go="coursework">All deadlines</button></div><div id="studyToday" class="list"><p class="empty-state">Loading your deadlines…</p></div></section>
+            <section class="panel" data-roles="student"><div class="panel-head"><h2>Continue studying</h2><button class="text-button" data-go="tools">Open assistant</button></div><div id="continueStudying" class="list"></div></section>
+            <section class="panel" data-roles="advise"><div class="panel-head"><h2>Advisees needing attention</h2><button class="text-button" data-go="advisees">All advisees</button></div><div id="adviseePreview" class="list"></div></section>
+            <section class="panel" data-roles="student teacher admin"><div class="panel-head"><h2 data-page-label="courses">My courses</h2><button class="text-button" data-go="courses">View all</button></div><div id="recentCourseList" class="recent-course-grid"></div></section>
+            <section class="panel" data-roles="student teacher"><div class="panel-head"><h2>Upcoming</h2><div class="timeline-controls"><select id="timelineRange" aria-label="Timeline range"><option value="7">Next 7 days</option><option value="30">Next 30 days</option><option value="all">All upcoming</option></select><input id="timelineSearch" type="search" placeholder="Search" aria-label="Search upcoming activities"></div></div><div id="upcomingActivities" class="list"></div></section>
+            <section class="panel" data-roles="student"><div class="panel-head"><h2>Recently opened lectures</h2><button class="text-button" data-go="materials">All resources</button></div><div id="recentLectureList" class="list"></div></section>
+            <section class="panel" data-roles="admin"><div class="panel-head"><h2>Recent activity</h2><button class="text-button" data-go="audit">Audit log</button></div><div id="auditPreview" class="list"></div></section>
+            <section class="panel" data-roles="admin"><div class="panel-head"><h2>Service health</h2></div><div class="health-list"><div><span>Website and API</span><strong class="status-ok">Online</strong></div><div><span>Database</span><strong class="status-ok">Connected</strong></div><div><span>AI backend</span><strong id="aiHealth">Checking…</strong></div></div></section>
+            <section class="panel" data-roles="student teacher"><div class="panel-head"><h2>Recent AI requests</h2></div><div id="recentJobs" class="list"></div></section>
+          </div>
+
+          <details class="panel dashboard-calendar" data-roles="student teacher"><summary>Monthly calendar</summary><div class="calendar-panel" aria-label="Calendar"><div class="calendar-toolbar"><div class="calendar-navigation"><button id="calendarPrevious" class="icon-button" type="button" aria-label="Previous month">‹</button><strong id="calendarMonthLabel"></strong><button id="calendarNext" class="icon-button" type="button" aria-label="Next month">›</button></div><select id="calendarCourse" aria-label="Filter calendar by course"><option value="">All courses</option></select></div><div id="calendarGrid" class="calendar-grid" role="grid" aria-label="Course deadlines calendar"></div></div></details>
         </section>
 
-        <section id="toolsPage" class="page">
-          <div class="section-intro"><div><p class="eyebrow accent">YOUR ACADEMIC ASSISTANT</p><h3>Ask, study, create</h3><p>Ask a question, request a summary, or create a quiz. IALP chooses the right course-aware tool and shows which one it used.</p></div></div>
+        <!-- Study / teaching assistant: students and lecturers only. -->
+        <section id="toolsPage" class="page" data-roles="student teacher">
+          <header class="page-header"><div><h1 data-page-label="tools">Study assistant</h1><p class="page-subtitle" data-page-subtitle="tools"></p></div></header>
           <div class="assistant-studio">
-          <div class="assistant-layout chat-workspace">
-            <aside class="chat-sidebar" aria-label="Chat history">
-              <button id="assistantNewChat" class="secondary" type="button">+ New chat</button>
-              <label class="chat-course-label">Course<select id="assistantCourse" aria-label="Chat course"></select></label>
-              <label class="sr-only" for="assistantHistorySearch">Search chat history</label><input id="assistantHistorySearch" type="search" placeholder="Search chats…">
-              <h3>Your conversations</h3><nav id="assistantHistory" aria-label="Saved conversations"></nav>
-              <p class="chat-history-note" id="chatHistoryNote">Replies and preferences stay on this PC. AI uploads are deleted after processing; reattach them for a new lecture-based request.</p>
+            <div class="assistant-layout chat-workspace">
+              <aside class="chat-sidebar" aria-label="Chat history">
+                <button id="assistantNewChat" class="primary wide" type="button"><svg class="icon"><use href="#i-plus"/></svg>New chat</button>
+                <label class="chat-course-label">Course<select id="assistantCourse" aria-label="Chat course"></select></label>
+                <label class="sr-only" for="assistantHistorySearch">Search chat history</label><input id="assistantHistorySearch" type="search" placeholder="Search chats">
+                <h3>Conversations</h3><nav id="assistantHistory" aria-label="Saved conversations"></nav>
+                <p class="chat-history-note" id="chatHistoryNote">Replies and preferences stay on this PC. AI uploads are deleted after processing; reattach them for a new lecture-based request.</p>
+              </aside>
+              <section class="assistant-panel" aria-label="Assistant chat">
+                <header class="chat-heading"><div><small class="muted">IALP assistant</small><h3 id="assistantChatTitle">New chat</h3></div><button id="assistantRenameChat" class="text-button" type="button" disabled>Rename</button></header>
+                <div class="chat-options">
+                  <label>Language<select id="assistantLanguage"><option value="English">English</option><option value="Arabic">Arabic</option></select></label>
+                  <label>Level<select id="assistantLevel"><option value="beginner">Beginner</option><option value="intermediate" selected>Intermediate</option><option value="advanced">Advanced</option></select></label>
+                  <details class="chat-preferences"><summary>Preferences &amp; memory</summary><div class="assistant-toolbar"><label>Response style<select id="assistantStyle" aria-label="Preferred response style"><option value="balanced">Balanced</option><option value="concise">Concise</option><option value="step_by_step">Step by step</option><option value="exam_focus">Exam focus</option></select></label><label class="assistant-preference-label">How I like to learn<input id="assistantLearningPreference" maxlength="300" placeholder="e.g. Use visual analogies and short examples"></label><label class="check-row chat-memory-toggle"><input id="assistantMemoryEnabled" type="checkbox" checked><span>Remember explicit learning preferences</span></label><label class="chat-memory-notes">What IALP remembers<textarea id="assistantMemoryNotes" maxlength="300" rows="3" placeholder="Your saved learning preferences"></textarea></label><div class="button-row"><button id="assistantSaveMemory" class="secondary" type="button">Save preferences</button><button id="assistantClearMemory" class="text-button" type="button">Clear memory</button></div><small class="muted">Only explicit preferences are remembered across chats. You can edit, clear or turn this off. Do not enter passwords or sensitive information.</small></div></details>
+                  <details class="assistant-saved-lectures"><summary>Lecture context</summary><div id="assistantSavedContext"><p>Choose a course to see its saved lectures.</p></div></details>
+                </div>
+                <button id="assistantOlderMessages" class="text-button hidden" type="button">Load older messages</button>
+                <div id="assistantMessages" class="assistant-messages" role="log" aria-live="polite" aria-label="Conversation"><div class="assistant-empty"><strong>Start with your course.</strong><span>Ask a question, or type / to choose a tool.</span></div></div>
+                <form id="assistantForm" class="assistant-composer"><label for="assistantPrompt" class="sr-only">Your message</label><textarea id="assistantPrompt" rows="3" minlength="2" maxlength="4000" placeholder="Ask about your course, or type / to choose a tool…" aria-controls="assistantCommandMenu" aria-expanded="false" required></textarea><div id="assistantCommandMenu" class="assistant-command-menu hidden" role="listbox" aria-label="Choose a chat tool"></div><div class="assistant-composer-actions"><label class="assistant-file-label secondary">Attach files<input id="assistantFiles" type="file" multiple accept=".pdf,.pptx,.docx,.txt"></label><span id="assistantAttachmentList" class="assistant-attachment-list" aria-live="polite"></span><button id="assistantCancel" class="secondary hidden" type="button">Cancel</button><button id="assistantSend" class="primary" type="submit">Send <span>→</span></button></div><small class="muted composer-hint">Type / for tools. You can keep browsing while a request runs. <button type="button" class="text-button compact" data-go="privacy">Who can see my data?</button></small></form>
+              </section>
+            </div>
+            <aside class="assistant-tool-rail" aria-label="More tools">
+              <div class="specialized-tools-heading"><h3>More tools</h3><button id="specializedToolsToggle" type="button" class="text-button" aria-expanded="true" aria-controls="specializedToolsBody">Hide</button></div>
+              <div id="specializedToolsBody"><div id="toolGrid" class="tool-grid"></div></div>
             </aside>
-            <section class="panel assistant-panel" aria-label="Academic assistant chat">
-              <header class="chat-heading"><div><span class="muted">IALP assistant</span><h3 id="assistantChatTitle">New chat</h3></div><button id="assistantRenameChat" class="text-button" type="button" disabled>Rename</button></header>
-              <details class="chat-preferences"><summary>Personalization &amp; memory</summary><div class="assistant-toolbar"><label>Response style<select id="assistantStyle" aria-label="Preferred response style"><option value="balanced">Balanced</option><option value="concise">Concise</option><option value="step_by_step">Step by step</option><option value="exam_focus">Exam focus</option></select></label><label class="assistant-preference-label">How I like to learn<input id="assistantLearningPreference" maxlength="300" placeholder="e.g. Use visual analogies and short examples"></label><label class="chat-memory-toggle"><input id="assistantMemoryEnabled" type="checkbox" checked> Remember explicit learning preferences</label><label class="chat-memory-notes">What IALP remembers<textarea id="assistantMemoryNotes" maxlength="300" rows="3" placeholder="Your saved learning preferences"></textarea></label><div class="button-row"><button id="assistantSaveMemory" class="secondary" type="button">Save preferences</button><button id="assistantClearMemory" class="text-button" type="button">Clear memory</button></div><small>Recent messages and attached lectures provide context within this chat. Only explicit learning preferences are remembered across chats; you can edit, clear or disable them here. Do not enter passwords or sensitive information.</small></div></details>
-              <div class="answer-preferences"><label>Answer language<select id="assistantLanguage"><option value="English">English</option><option value="Arabic">Arabic</option></select></label><label>Explanation level<select id="assistantLevel"><option value="beginner">Beginner</option><option value="intermediate" selected>Intermediate</option><option value="advanced">Advanced</option></select></label></div>
-              <details class="assistant-saved-lectures"><summary>Lecture context · choose what the AI uses</summary><div id="assistantSavedContext"><p>Choose a course to see its saved lectures.</p></div></details>
-              <button id="assistantOlderMessages" class="text-button hidden" type="button">Load older messages</button>
-              <div id="assistantMessages" class="assistant-messages" role="log" aria-live="polite" aria-label="Conversation"><div class="assistant-empty"><strong>Start with your course.</strong><span>Type / to choose Quiz generator, Slide summarizer, or Socratic tutor, or ask naturally for automatic selection. Attach a PDF, PPTX, or DOCX when needed.</span></div></div>
-              <form id="assistantForm" class="assistant-composer"><label for="assistantPrompt" class="sr-only">Your message</label><textarea id="assistantPrompt" rows="3" minlength="2" maxlength="4000" placeholder="Ask about your course, or type / to choose a tool…" aria-controls="assistantCommandMenu" aria-expanded="false" required></textarea><div id="assistantCommandMenu" class="assistant-command-menu hidden" role="listbox" aria-label="Choose a chat tool"></div><div class="assistant-composer-actions"><label class="assistant-file-label">Attach files<input id="assistantFiles" type="file" multiple accept=".pdf,.pptx,.docx,.txt"></label><span id="assistantAttachmentList" class="assistant-attachment-list" aria-live="polite"></span><button id="assistantCancel" class="secondary hidden" type="button">Cancel request</button><button id="assistantSend" class="primary" type="submit">Send <span>→</span></button></div><small class="muted">Type / to choose a tool. You can browse your courses while work continues. <button type="button" class="text-button compact" data-go="privacy">Who can see my data?</button></small></form>
-            </section>
-          </div>
-          <aside class="assistant-tool-rail" aria-label="Specialized tools">
-            <div class="specialized-tools-heading"><h3>Specialized tools</h3><button id="specializedToolsToggle" type="button" class="text-button" aria-expanded="true" aria-controls="specializedToolsBody">Hide specialized tools</button></div>
-            <div id="specializedToolsBody"><p class="specialized-tools-note">Structured inputs, consent or teacher review. Open a tool without leaving your chat.</p><div id="toolGrid" class="tool-grid"></div></div>
-          </aside>
           </div>
         </section>
 
-        <section id="coursesPage" class="page">
-          <h2 class="portal-page-title">My courses</h2>
-          <div class="section-intro course-overview-intro"><div><h3>Course overview</h3></div><div class="button-row manager-only"><button id="manageEnrollmentBtn" class="secondary">Manage enrolments</button><button id="addCourseBtn" class="primary admin-only">+ Create unit</button></div></div>
-          <div class="course-toolbar"><select id="courseFilter" aria-label="Filter courses"><option value="all">All courses</option><option value="with_students">With students</option></select><input id="courseSearch" type="search" placeholder="Search" aria-label="Search courses"><select id="courseSort" aria-label="Sort courses"><option value="name">Sort by course name</option><option value="code">Sort by course code</option></select><select id="courseView" aria-label="Course view"><option value="card">Card</option><option value="list">List</option></select></div>
+        <section id="coursesPage" class="page" data-roles="student teacher admin">
+          <header class="page-header"><div><h1 data-page-label="courses">My courses</h1><p class="page-subtitle" data-page-subtitle="courses"></p></div><div class="button-row"><button id="manageEnrollmentBtn" class="secondary" data-roles="teacher admin">Manage enrolments</button><button id="addCourseBtn" class="primary" data-roles="admin"><svg class="icon"><use href="#i-plus"/></svg>Create unit</button></div></header>
+          <div class="toolbar"><input id="courseSearch" type="search" placeholder="Search units" aria-label="Search courses"><select id="courseFilter" aria-label="Filter courses" data-roles="teacher admin"><option value="all">All units</option><option value="with_students">With students</option></select><select id="courseSort" aria-label="Sort courses"><option value="name">Sort by name</option><option value="code">Sort by code</option></select><select id="courseView" aria-label="Course view"><option value="card">Cards</option><option value="list">List</option></select></div>
           <div id="courseGrid" class="course-grid"></div>
         </section>
 
-        <section id="courseDetailPage" class="page">
-          <nav class="course-breadcrumb" aria-label="Breadcrumb"><button type="button" data-go="courses">My courses</button><span aria-hidden="true">/</span><strong id="courseDetailBreadcrumb"></strong></nav>
-          <div class="course-detail-header"><div><span id="courseDetailCode" class="course-code"></span><h3 id="courseDetailTitle"></h3><p id="courseDetailDescription"></p><p id="courseDetailTeacher" class="muted"></p></div><div class="button-row"><button id="courseDetailResourcesBtn" class="secondary">All resources</button><button id="courseDetailActivityBtn" class="secondary">Full timeline</button><button id="courseDetailEnrollBtn" class="primary manager-only">Participants</button></div></div>
-          <div class="course-detail-grid"><section class="panel"><div class="panel-head"><div><p class="eyebrow accent">UNIT CONTENT</p><h3>Learning materials</h3></div></div><div id="courseDetailMaterials" class="course-resource-list"></div></section><section class="panel"><div class="panel-head"><div><p class="eyebrow accent">ACTIVITIES</p><h3>Assignments and quizzes</h3></div></div><div id="courseDetailActivities" class="course-resource-list"></div></section></div>
+        <section id="courseDetailPage" class="page" data-roles="student teacher admin">
+          <nav class="course-breadcrumb" aria-label="Breadcrumb"><button type="button" data-go="courses" data-page-label="courses">My courses</button><span aria-hidden="true">/</span><strong id="courseDetailBreadcrumb"></strong></nav>
+          <header class="page-header course-detail-header"><div><span id="courseDetailCode" class="course-code"></span><h1 id="courseDetailTitle"></h1><p id="courseDetailDescription" class="page-subtitle"></p><p id="courseDetailTeacher" class="muted"></p></div><div class="button-row"><button id="courseDetailResourcesBtn" class="secondary" data-roles="student teacher">Resources</button><button id="courseDetailActivityBtn" class="secondary" data-roles="student teacher">Coursework</button><button id="courseDetailEnrollBtn" class="primary" data-roles="teacher admin">Participants</button></div></header>
+          <div class="course-detail-grid"><section class="panel"><div class="panel-head"><h2>Learning materials</h2></div><div id="courseDetailMaterials" class="list"></div></section><section class="panel"><div class="panel-head"><h2>Assignments and quizzes</h2></div><div id="courseDetailActivities" class="list"></div></section></div>
         </section>
 
-        <section id="courseworkPage" class="page">
-          <div class="section-intro"><div><p class="eyebrow accent">ACADEMIC CALENDAR</p><h3>Coursework and deadlines</h3><p>Assignments, quizzes, and projects for your courses.</p></div><button id="addActivityBtn" class="primary manager-only">+ Add coursework</button></div>
-          <div class="panel coursework-filter"><label>Course<select id="courseworkCourse"><option value="">All courses</option></select></label><div id="courseworkSummary" class="coursework-summary"></div></div>
+        <section id="courseworkPage" class="page" data-roles="student teacher">
+          <header class="page-header"><div><h1 data-page-label="coursework">Deadlines</h1><p class="page-subtitle" data-page-subtitle="coursework"></p></div><button id="addActivityBtn" class="primary" data-roles="teacher"><svg class="icon"><use href="#i-plus"/></svg>Add coursework</button></header>
+          <div class="toolbar"><label class="inline-label">Unit<select id="courseworkCourse"><option value="">All courses</option></select></label><div id="courseworkSummary" class="coursework-summary"></div></div>
           <div id="courseworkList" class="coursework-list"></div>
         </section>
 
-        <section id="peoplePage" class="page">
-          <div class="section-intro"><div><p class="eyebrow accent">PARTICIPANTS</p><h3 id="peopleHeading">Participants</h3><p id="peopleDescription">Lecturers see students enrolled in their units. Site admins provision and manage accounts.</p></div><div class="button-row"><button id="assignAdvisorBtn" class="secondary admin-only">Assign advisor</button><button id="addUserBtn" class="primary admin-only">+ Add account</button></div></div>
+        <section id="peoplePage" class="page" data-roles="teacher admin">
+          <header class="page-header"><div><h1 id="peopleHeading" data-page-label="people">Students</h1><p id="peopleDescription" class="page-subtitle" data-page-subtitle="people"></p></div><div class="button-row"><button id="assignAdvisorBtn" class="secondary" data-roles="admin">Assign advisor</button><button id="addUserBtn" class="primary" data-roles="admin"><svg class="icon"><use href="#i-plus"/></svg>Add account</button></div></header>
+          <div class="toolbar"><input id="peopleSearch" type="search" placeholder="Search by name or email" aria-label="Search people"><select id="peopleRoleFilter" aria-label="Filter by role" data-roles="admin"><option value="">All roles</option><option value="student">Students</option><option value="teacher">Lecturers</option><option value="advisor">Advisors</option><option value="admin">Administrators</option></select></div>
           <div class="table-wrap"><table><thead><tr><th>Person</th><th>Role</th><th>Status</th><th>Access</th></tr></thead><tbody id="peopleTable"></tbody></table></div>
         </section>
 
-        <section id="materialsPage" class="page">
-          <div class="section-intro"><div><p class="eyebrow accent">COURSE LIBRARY</p><h3>Lecture materials</h3><p>Students can open and download files shared by their lecturer. Teachers and admins can upload or archive them.</p></div></div>
-          <div class="panel form-row"><label>Course<select id="materialCourse"></select></label><label class="manager-only">Upload PDF, PPTX, DOCX, or TXT<input id="materialFile" type="file" accept=".pdf,.pptx,.docx,.txt"></label><button id="uploadMaterialBtn" class="primary manager-only">Upload</button></div>
-          <div class="panel form-row"><label>Search inside lecture content<input id="knowledgeQuery" minlength="2" maxlength="200" placeholder="e.g. neural networks"></label><button id="searchKnowledgeBtn" class="secondary">Search library</button></div>
-          <div id="knowledgeResults" class="panel activity-list hidden" aria-live="polite"></div>
-          <div id="materialList" class="panel activity-list"></div>
+        <section id="materialsPage" class="page" data-roles="student teacher">
+          <header class="page-header"><div><h1 data-page-label="materials">Resources</h1><p class="page-subtitle" data-page-subtitle="materials"></p></div></header>
+          <div class="panel form-panel">
+            <label>Unit<select id="materialCourse"></select></label>
+            <div class="upload-row" data-roles="teacher"><label>Upload a PDF, PPTX, DOCX or TXT<input id="materialFile" type="file" accept=".pdf,.pptx,.docx,.txt"></label><button id="uploadMaterialBtn" class="primary"><svg class="icon"><use href="#i-upload"/></svg>Upload</button></div>
+            <div class="search-row"><label>Search inside lectures<input id="knowledgeQuery" minlength="2" maxlength="200" placeholder="e.g. neural networks"></label><button id="searchKnowledgeBtn" class="secondary">Search</button></div>
+          </div>
+          <div id="knowledgeResults" class="panel list hidden" aria-live="polite"></div>
+          <div id="materialList" class="panel list"></div>
         </section>
 
-        <section id="analyticsPage" class="page">
-          <div class="section-intro"><div><p class="eyebrow accent">STUDENT SUPPORT</p><h3>Student analytics</h3><p>Course mastery and model signals support teaching and outreach decisions; they never make decisions automatically. Numeric dropout risk remains restricted to the assigned advisor.</p></div></div>
+        <section id="analyticsPage" class="page" data-roles="teacher admin">
+          <header class="page-header"><div><h1 data-page-label="analytics">Class insights</h1><p class="page-subtitle" data-page-subtitle="analytics"></p></div></header>
           <div id="analyticsSummary" class="metric-grid"></div>
           <div id="institutionalAnalytics" class="panel hidden"></div>
-          <div class="table-wrap"><table><thead><tr><th>Student</th><th>Risk</th><th>Engagement</th><th>Explanation</th><th>Action</th></tr></thead><tbody id="analyticsTable"></tbody></table></div>
+          <div class="table-wrap"><table><thead><tr><th>Student</th><th>Engagement</th><th>Topics practised</th><th>Average mastery</th></tr></thead><tbody id="analyticsTable"></tbody></table></div>
         </section>
 
-        <section id="auditPage" class="page">
-          <div class="section-intro"><div><p class="eyebrow accent">GOVERNANCE</p><h3>Audit log</h3><p>Security-relevant activity across accounts, courses, content, and sessions.</p></div></div>
+        <section id="adviseesPage" class="page" data-roles="advise">
+          <header class="page-header"><div><h1>Advisees</h1><p class="page-subtitle">Students assigned to you. Risk estimates are early-warning signals for supportive outreach, never automatic decisions.</p></div></header>
+          <div id="adviseeSummary" class="metric-grid"></div>
+          <div class="table-wrap"><table><thead><tr><th>Student</th><th>Risk</th><th>Engagement</th><th>Explanation</th><th><span class="sr-only">Action</span></th></tr></thead><tbody id="adviseeTable"></tbody></table></div>
+        </section>
+
+        <section id="auditPage" class="page" data-roles="admin">
+          <header class="page-header"><div><h1>Audit log</h1><p class="page-subtitle">Security-relevant activity across accounts, units, content and sessions.</p></div></header>
           <div class="table-wrap"><table><thead><tr><th>Time</th><th>Action</th><th>Actor</th><th>Target</th></tr></thead><tbody id="auditTable"></tbody></table></div>
         </section>
 
-        <section id="campusPage" class="page">
-          <div class="section-intro"><div><p class="eyebrow accent">SHARED ACADEMIC RECORDS</p><h3>Shared campus</h3><p>Supabase stores course records, not your models or AI uploads. Your campus sign-in determines cloud permissions independently of local demo roles.</p></div></div>
-          <section class="panel campus-connect"><form id="campusConnectForm"><h3>Connect your campus account</h3><div class="form-row"><label>Email<input id="campusEmail" type="email" autocomplete="username" required></label><label>Password<input id="campusPassword" type="password" autocomplete="current-password" required minlength="8"></label></div><label>Name (for a new account)<input id="campusName" maxlength="160" autocomplete="name"></label><div class="button-row"><button class="primary" type="submit">Connect</button><button id="campusRegister" type="button" class="secondary">Register a new account</button><button id="campusDisconnect" type="button" class="text-button hidden">Disconnect</button></div></form><p id="campusStatus" role="status" aria-live="polite">Not connected. Campus credentials are not saved; reconnect after restarting the app.</p></section>
+        <section id="campusPage" class="page" data-roles="desktop">
+          <header class="page-header"><div><h1>Shared campus</h1><p class="page-subtitle">Supabase stores course records, not your models or AI uploads. Your campus sign-in determines cloud permissions independently of local demo roles.</p></div></header>
+          <section class="panel campus-connect"><form id="campusConnectForm"><h2>Connect your campus account</h2><div class="field-grid"><label>Email<input id="campusEmail" type="email" autocomplete="username" required></label><label>Password<input id="campusPassword" type="password" autocomplete="current-password" required minlength="8"></label></div><label>Name (for a new account)<input id="campusName" maxlength="160" autocomplete="name"></label><div class="button-row"><button class="primary" type="submit">Connect</button><button id="campusRegister" type="button" class="secondary">Register a new account</button><button id="campusDisconnect" type="button" class="text-button hidden">Disconnect</button></div></form><p id="campusStatus" role="status" aria-live="polite">Not connected. Campus credentials are not saved; reconnect after restarting the app.</p></section>
           <div id="campusWorkspace" class="hidden"><div class="button-row"><button id="campusRefresh" type="button" class="secondary">Refresh records</button><button id="campusNext" type="button" class="text-button">Load next page</button></div><div id="campusCourseList" class="course-grid"></div>
           <details id="campusAdminTools" class="panel hidden"><summary>Account, course and membership administration</summary><div id="campusPeople"></div><form id="campusCourseForm" class="campus-record-form"><h4>Create a course</h4><label>Code<input name="code" required maxlength="32"></label><label>Title<input name="title" required maxlength="180"></label><label>Lecturer<select name="lecturer_id" id="campusLecturer" required></select></label><button class="secondary" type="submit">Create course</button></form><form id="campusEnrolForm" class="campus-record-form"><h4>Enrol a student</h4><label>Course<select name="course_id" class="campus-courses" required></select></label><label>Student<select name="student_id" class="campus-students" required></select></label><button class="secondary" type="submit">Enrol student</button></form><form id="campusAdvisingForm" class="campus-record-form"><h4>Assign an advisee</h4><label>Lecturer with advising permission<select name="lecturer_id" id="campusAdvisingLecturer" required></select></label><label>Student<select name="student_id" class="campus-students" required></select></label><button class="secondary" type="submit">Assign student</button></form></details>
           <details id="campusLecturerTools" class="panel hidden"><summary>Manage course deadlines and resource links</summary><form id="campusActivityForm" class="campus-record-form"><h4>Add a deadline</h4><label>Course<select name="course_id" class="campus-managed-courses" required></select></label><label>Activity<select name="kind"><option value="assignment">Assignment</option><option value="quiz">Quiz</option><option value="project">Project</option></select></label><label>Title<input name="title" maxlength="180" required></label><label>Due date<input name="due_at" type="datetime-local" required></label><button class="secondary" type="submit">Publish deadline</button></form><form id="campusResourceForm" class="campus-record-form"><h4>Share a lecture resource</h4><label>Course<select name="course_id" class="campus-managed-courses" required></select></label><label>Title<input name="title" maxlength="180" required></label><label>HTTPS resource link<input name="resource_url" type="url" maxlength="2000" required placeholder="https://your-university-resource.example/lecture"></label><p class="form-hint">Share an institution-approved link. This deployment does not store course files in Supabase. Do not paste private signed URLs or credentials.</p><button class="secondary" type="submit">Share link</button></form></details>
@@ -182,13 +241,19 @@
         </section>
 
         <section id="privacyPage" class="page">
-          <div class="section-intro"><div><p class="eyebrow accent">YOUR DATA</p><h3>Privacy and consent</h3><p>Engagement processing is optional and can be disabled at any time.</p></div></div>
-          <article class="panel consent-card student-only"><div><h3>Engagement detection consent</h3><p class="muted">No webcam-based engagement feature may run unless you explicitly enable it. Disabling it does not affect course access.</p></div><label class="switch"><input id="consentToggle" type="checkbox"><span></span></label></article>
-          <article class="panel privacy-explanation"><h3>Who can see what?</h3><dl><dt>Your private chats and learning memory</dt><dd>Stored on this PC and retrieved only by your local account through the app. The PC operator can access underlying files; this is not end-to-end encryption.</dd><dt>AI attachments</dt><dd>New AI-chat uploads, extracted text and temporary image evidence are deleted after processing, including failed requests. Saved replies and attachment metadata remain. Reattach a lecture for a new request. Older retained files are not automatically purged.</dd><dt>Course resources</dt><dd>Locally published lecture resources are separate from temporary chat files. Shared campus stores resource links, not lecture files.</dd><dt>Shared academic records</dt><dd>Supabase stores campus accounts, course membership, advising assignments, resource links and deadlines. A real campus sign-in determines access; local demo roles cannot grant cloud privileges.</dd><dt>Models and API keys</dt><dd id="privacyModelsNote">Ollama runs on your PC. Gemini receives text or images only when selected for that task. Desktop keys are encrypted locally and do not enter the shared campus database. Key choices belong to your local account.</dd><dt>Student support</dt><dd>Engagement reflection is optional and webcam snapshots are not retained. Risk estimates are restricted to assigned advising lecturers and never decide academic outcomes automatically.</dd><dt>Personalization</dt><dd>Only explicit learning preferences are remembered across chats. You can review, edit, clear or disable them. IALP does not infer your personality.</dd></dl><p class="review-notice">Testing build: anyone using the same local demo account on this PC shares its history and access. Cloud test credentials are kept separately. Use synthetic data only.</p></article>
+          <header class="page-header"><div><h1>Privacy</h1><p class="page-subtitle">What IALP stores and who can see it.</p></div></header>
+          <article class="panel consent-card" data-roles="student"><div><h2>Engagement check consent</h2><p class="muted">No camera-based engagement feature runs unless you turn this on. Turning it off never affects course access.</p></div><label class="switch"><input id="consentToggle" type="checkbox" aria-label="Allow engagement check"><span></span></label></article>
+          <article class="panel privacy-explanation"><h2>Who can see what?</h2><dl>
+            <dt data-roles="student teacher">Your private chats and learning memory</dt><dd data-roles="student teacher">Saved to your own account and shown only to you. Administrators and lecturers cannot open your chats. This is not end-to-end encryption.</dd>
+            <dt data-roles="student teacher">AI attachments</dt><dd data-roles="student teacher">Files you attach in the assistant are deleted after processing, including failed requests. Saved replies and the file names remain. Reattach a lecture for a new request.</dd>
+            <dt>Course resources</dt><dd>Lecture files published by a lecturer are visible to students enrolled in that unit. They are separate from temporary chat files.</dd>
+            <dt>Models and API keys</dt><dd id="privacyModelsNote">AI runs on the project's own PC. Desktop keys are encrypted locally and do not enter the shared database.</dd>
+            <dt>Student support</dt><dd>The engagement check is optional and camera images are not kept. Dropout-risk estimates are visible only to a student's assigned advisor and never decide academic outcomes.</dd>
+            <dt data-roles="student">Personalization</dt><dd data-roles="student">Only learning preferences you state explicitly are remembered across chats. You can review, edit, clear or turn them off.</dd>
+          </dl><p class="review-notice">Testing build: anyone signed in to the same demo account shares its history. Use made-up data only.</p></article>
         </section>
       </main>
     </div>
-    <footer class="portal-footer">IALP Academic Portal · Graduation project</footer>
   </div>
 
   <dialog id="toolDialog" class="modal">
@@ -246,7 +311,7 @@
   <dialog id="activityDialog" class="modal">
     <form method="dialog" class="modal-card" id="activityForm">
       <button class="modal-close" type="button" data-close-dialog aria-label="Close">×</button>
-      <p class="eyebrow accent">COURSEWORK</p><h3>Add an academic deadline</h3><p class="muted">Schedule an assignment, quiz, or project. The future AI modules can generate or grade its content later.</p>
+      <p class="eyebrow accent">COURSEWORK</p><h3>Add an academic deadline</h3><p class="muted">Schedule an assignment, quiz or project for one of your units.</p>
       <label>Course<select id="activityCourse" required></select></label>
       <div class="field-grid"><label>Type<select id="activityKind"><option value="assignment">Assignment</option><option value="quiz">Quiz</option><option value="project">Project</option></select></label><label>Maximum points<input id="activityPoints" type="number" min="0" max="10000" step="0.5" placeholder="Optional"></label></div>
       <label>Title<input id="activityTitle" required minlength="2" maxlength="180" placeholder="e.g. Week 3 problem set"></label>
@@ -294,7 +359,6 @@
       <section id="riskResult" class="result-box hidden" aria-live="polite"></section>
     </form>
   </dialog>
-
   <dialog id="llmSettingsDialog" class="modal" aria-labelledby="llmSettingsTitle">
     <form class="modal-card" id="llmSettingsForm">
       <button class="modal-close" type="button" data-close-dialog aria-label="Close">&times;</button>

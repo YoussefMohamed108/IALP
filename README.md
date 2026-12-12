@@ -109,6 +109,17 @@ Change these credentials before any real pilot. They are seeded only when the da
 
 The login form is for IALP's own database. Do not enter MSA passwords into IALP; institutional authentication would require a separately authorized SSO integration.
 
+## Who sees what
+
+Each account sees only its own role's pages and tools. The API enforces the same rules (`tests/test_role_separation.py`), and the interface reads them from one place (`app/static/roles.js`).
+
+| Role | Pages | AI tools |
+|---|---|---|
+| Student | Dashboard, My courses, Deadlines, Resources, Study assistant, Privacy & engagement consent | Tutor, quiz practice, slide summaries, learning path, adaptive difficulty, engagement check |
+| Lecturer | Dashboard, My units, Coursework, Resources (upload), Teaching assistant, Students, Class insights | Quiz drafts, slide summaries, automated grader, originality check |
+| Advisor (or a lecturer with advising permission) | Dashboard, Advisees (dropout-risk assessment for assigned students only) | Dropout predictor |
+| Administrator | Dashboard, Units (create, enrol), Users (accounts, advisor assignments), Insights, Audit log | None: administrators run the site and can archive content, but do not publish coursework or use learning tools |
+
 ## Build the Windows executable
 
 Install Node.js for the frontend checks, then run `./build.ps1`. It creates `dist-desktop/IALP.exe` after installing dependencies and passing source, frontend and Python checks. Use `-Destination dist-refactored` to make a separate review build. The executable bundles the local API and frontend. The packaged desktop database is stored persistently in `%LOCALAPPDATA%\IALP\ialp.db`; use PostgreSQL through `IALP_DATABASE_URL` for shared or production deployments.

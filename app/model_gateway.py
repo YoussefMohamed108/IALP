@@ -46,16 +46,18 @@ class ToolDefinition:
     endpoint_env: str
 
 
+# Each tool belongs to the roles that use it in practice: administrators manage
+# the site and do not get learning tools; advising is a separate capability.
 TOOLS = (
-    ToolDefinition("quiz-generator", "Quiz generator", "Create private practice MCQs and teacher-reviewed assessments from course material.", "QZ", (Role.ADMIN, Role.TEACHER, Role.STUDENT), "QUIZ_SERVICE_URL"),
-    ToolDefinition("automated-grader", "Automated grader", "Pre-score English submissions with rubric-level explanations.", "AG", (Role.ADMIN, Role.TEACHER), "GRADING_SERVICE_URL"),
+    ToolDefinition("quiz-generator", "Quiz generator", "Create private practice MCQs and teacher-reviewed assessments from course material.", "QZ", (Role.TEACHER, Role.STUDENT), "QUIZ_SERVICE_URL"),
+    ToolDefinition("automated-grader", "Automated grader", "Pre-score English submissions with rubric-level explanations.", "AG", (Role.TEACHER,), "GRADING_SERVICE_URL"),
     ToolDefinition("dropout-predictor", "Dropout predictor", "Identify at-risk students with explainable risk factors.", "DP", (Role.ADVISOR,), "DROPOUT_SERVICE_URL"),
-    ToolDefinition("path-recommender", "Learning path", "Recommend the next topic using the live student model.", "LP", (Role.ADMIN, Role.TEACHER, Role.STUDENT), "PATH_SERVICE_URL"),
-    ToolDefinition("plagiarism-detector", "Originality check", "Detect copied, paraphrased, and AI-like content for review.", "OC", (Role.ADMIN, Role.TEACHER), "PLAGIARISM_SERVICE_URL"),
-    ToolDefinition("tutoring-chatbot", "Socratic tutor", "Answer questions using retrieved course material and calibrated hints.", "ST", (Role.ADMIN, Role.TEACHER, Role.STUDENT), "CHATBOT_SERVICE_URL"),
-    ToolDefinition("adaptive-difficulty", "Adaptive difficulty", "Estimate ability and choose an appropriate next question.", "AD", (Role.ADMIN, Role.TEACHER, Role.STUDENT), "DIFFICULTY_SERVICE_URL"),
+    ToolDefinition("path-recommender", "Learning path", "Recommend the next topic using the live student model.", "LP", (Role.STUDENT,), "PATH_SERVICE_URL"),
+    ToolDefinition("plagiarism-detector", "Originality check", "Detect copied, paraphrased, and AI-like content for review.", "OC", (Role.TEACHER,), "PLAGIARISM_SERVICE_URL"),
+    ToolDefinition("tutoring-chatbot", "Socratic tutor", "Answer questions using retrieved course material and calibrated hints.", "ST", (Role.TEACHER, Role.STUDENT), "CHATBOT_SERVICE_URL"),
+    ToolDefinition("adaptive-difficulty", "Adaptive difficulty", "Estimate ability and choose an appropriate next question.", "AD", (Role.STUDENT,), "DIFFICULTY_SERVICE_URL"),
     ToolDefinition("engagement-detector", "Engagement check", "Analyze your opt-in engagement signals with explicit consent.", "ED", (Role.STUDENT,), "ENGAGEMENT_SERVICE_URL"),
-    ToolDefinition("slide-summarizer", "Slide summarizer", "Turn course slides into summaries, key points, and study cards.", "SS", (Role.ADMIN, Role.TEACHER, Role.STUDENT), "SUMMARY_SERVICE_URL"),
+    ToolDefinition("slide-summarizer", "Slide summarizer", "Turn course slides into summaries, key points, and study cards.", "SS", (Role.TEACHER, Role.STUDENT), "SUMMARY_SERVICE_URL"),
 )
 
 TOOL_MAP = {tool.slug: tool for tool in TOOLS}

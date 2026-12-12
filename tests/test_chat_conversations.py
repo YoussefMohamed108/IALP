@@ -29,7 +29,11 @@ def test_history_is_private_even_from_admin_and_course_checks_remain(session):
     ident = new_chat(client, headers["student"], course, "Camera revision")
     mine = client.get(f"/api/assistant/conversations?course_id={course}", headers=headers["student"]).json()
     assert any(row["id"] == ident and row["title"] == "Camera revision" for row in mine)
-    for role in ("admin", "teacher"):
+    # Administrators have no course assistant at all; lecturers cannot see students' chats.
+    assert client.get(f"/api/assistant/messages?course_id={course}&conversation_id={ident}", headers=headers["admin"]).status_code == 403
+    assert client.get(f"/api/assistant/conversations?course_id={course}", headers=headers["admin"]).status_code == 403
+    assert client.post("/api/web/tasks/assistant", headers=headers["admin"], json={"course_id": course, "prompt": "Explain cameras"}).status_code == 403
+    for role in ("teacher",):
         assert client.get(f"/api/assistant/messages?course_id={course}&conversation_id={ident}", headers=headers[role]).status_code == 404
         assert client.patch(f"/api/assistant/conversations/{ident}", headers=headers[role], json={"title": "Hijacked"}).status_code == 404
         assert client.post("/api/web/tasks/assistant", headers=headers[role], json={"course_id": course, "conversation_id": ident, "prompt": "Explain cameras"}).status_code == 404
@@ -99,7 +103,7 @@ def test_attachment_followup_reuses_only_conversation_files(session, monkeypatch
     assert context["conversation_documents"] == []
     client.post("/api/assistant/messages", headers=headers["student"], json={"course_id": course, "conversation_id": other, "prompt": "Explain matrices"})
     assert captured[-1]["history"] == []
-    assert client.get(f"/api/assistant/context?course_id={course}&conversation_id={ident}", headers=headers["admin"]).status_code == 404
+    assert client.get(f"/api/assistant/context?course_id={course}&conversation_id={ident}", headers=headers["admin"]).status_code == 403
 
 
 def test_legacy_migration_preserves_history_and_is_idempotent(monkeypatch):

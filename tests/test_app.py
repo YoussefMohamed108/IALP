@@ -460,8 +460,8 @@ def test_portal_ui_contains_coursework_deadlines_and_lecture_library():
         assert 'id="activityDialog"' in page
         assert 'id="upcomingActivities"' in page
         assert "loadActivities" in script
-        assert 'materials: "Course resources"' in script
-        assert "Lecture materials" in page
+        assert "loadMaterials" in script
+        assert 'id="materialsPage"' in page and "Learning materials" in page
 
 
 def test_uploaded_lecture_is_ingested_into_searchable_course_chunks():

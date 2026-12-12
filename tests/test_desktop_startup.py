@@ -65,7 +65,7 @@ def test_ai_requests_get_retry_message_while_portal_is_preparing():
     update_startup(loading=True, stage="Loading language model")
     try:
         with pytest.raises(HTTPException) as error:
-            validate_tool_access("quiz-generator", SimpleNamespace(role=Role.ADMIN), None)
+            validate_tool_access("quiz-generator", SimpleNamespace(role=Role.STUDENT), None)
         assert error.value.status_code == 503
         assert "still preparing" in error.value.detail
     finally:

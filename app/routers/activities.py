@@ -61,7 +61,7 @@ def list_activities(user: CurrentUser, db: DB, course_id: int | None = None):
 
 
 @router.post("", status_code=201)
-def create_activity(payload: ActivityCreate, db: DB, actor: User = Depends(require_roles(Role.ADMIN, Role.TEACHER))):
+def create_activity(payload: ActivityCreate, db: DB, actor: User = Depends(require_roles(Role.TEACHER))):
     require_course_access(payload.course_id, actor, db, manage=True)
     activity = AcademicActivity(
         course_id=payload.course_id,
